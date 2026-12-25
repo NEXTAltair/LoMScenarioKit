@@ -30,6 +30,7 @@ namespace LoMScenarioAddon
         private ConfigEntry<string> _testStoryName;
         private ConfigEntry<KeyCode> _toggleActiveKey;
         private ConfigEntry<string> _language;
+        private static ConfigEntry<bool> _exportReference;
         private float _nextPoll;
         private readonly Dictionary<string, (int Value, bool Active)> _last = new Dictionary<string, (int, bool)>();
 
@@ -44,9 +45,14 @@ namespace LoMScenarioAddon
                 "テキストの言語 (text.<言語>.csv)。auto なら日本語化 MOD があれば ja、無ければゲームの言語 (zh-TW / zh-CN / ko)");
             _toggleActiveKey = Config.Bind("Debug", "ToggleActiveKey", KeyCode.None, "追加キャラ全員の「出会い済み」(Active) を切り替える (例: End)");
 
+            _exportReference = Config.Bind("Debug", "ExportReference", false,
+                "true にすると、次に会話の画面へ入ったときに公式シナリオの本文と公式の名前の一覧を BepInEx/LoMScenarioAddon/reference へ書き出す (書き出すと false に戻る)。" +
+                "ゲームの著作物なので再配布しない");
+
             string scenarioDir = Path.Combine(Path.GetDirectoryName(Info.Location), "scenario");
             Manifest = LoadManifest(scenarioDir);
             Endings.RegisterConditions(Manifest);
+            StoryPatches.RegisterConditions(Manifest);
             CharacterRegistry.Configure(Manifest);
             Content = ScenarioContent.Load(scenarioDir, Manifest.DefaultLanguage, _language.Value);
             ScenarioAudio.Configure(scenarioDir);
@@ -61,10 +67,21 @@ namespace LoMScenarioAddon
             };
             var harmony = Harmony.CreateAndPatchAll(typeof(Patches), "lom.scenarioaddon");
             harmony.PatchAll(typeof(Visits));
+            harmony.PatchAll(typeof(Missions));
+            harmony.PatchAll(typeof(Books));
             Patches.PatchBinarizerStoryRedirect(harmony);
             AssistantCompatibility.Patch(harmony);
             Log.LogInfo($"loaded scenario '{Manifest.Title ?? Manifest.Id ?? "(untitled)"}' with {Manifest.Characters.Count} character(s). " +
                         $"{_testStoryKey.Value} = test story (free mode), {_toggleActiveKey.Value} = toggle active");
+        }
+
+        /// <summary>会話の画面に入ったとき。設定されていれば公式データを一度だけ書き出す。</summary>
+        internal static void OnStoryScene(CheckPointManager checkpoints)
+        {
+            if (checkpoints == null || !_exportReference.Value)
+                return;
+            _exportReference.Value = false;
+            ReferenceExport.Run(checkpoints);
         }
 
         private static ScenarioManifest LoadManifest(string scenarioDir)

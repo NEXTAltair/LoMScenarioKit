@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using LoMScenarioAddon.Shared;
 using Mortal.Core;
+using OBB.Framework.Extensions;
 using OBB.Framework.Utils;
 using UnityEngine;
 
@@ -116,14 +117,11 @@ namespace LoMScenarioAddon
                     continue;
                 }
 
-                var reference = new MartialStatReference();
-                CharacterRegistry.SetField(reference, "_type", MartialLevelupStatType.角色數值);
-                CharacterRegistry.SetField(reference, "_stat", stat);
                 var converter = ScriptableObject.CreateInstance<BookLevelStatConvertData>();
                 converter.name = $"秘笈_{def.Id}_{pair.Key}";
                 converter.hideFlags = HideFlags.DontUnloadUnusedAsset;
                 CharacterRegistry.SetField(converter, "_book", book);
-                CharacterRegistry.SetField(converter, "_relationStat", reference);
+                CharacterRegistry.SetField(converter, "_relationStat", Reference(MartialLevelupStatType.角色數值, "_stat", stat));
                 CharacterRegistry.SetField(converter, "_curve", TableCurve(pair.Value));
                 collection.List.Add(converter);
                 converters.Add(converter);
@@ -191,19 +189,90 @@ namespace LoMScenarioAddon
             // 条件が空なら常に修練できる
             var condition = ScriptableObject.CreateInstance<MartialLearnCondition>();
             condition.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            condition.List.AddRange(lv.Requires.Select(g => BuildRequirements(g, at, player, errors)));
             CharacterRegistry.SetField(level, "_condition", condition);
             CharacterRegistry.SetField(level, "_levelupStats", stats);
             CharacterRegistry.SetField(level, "_consumable", new List<MartialLearnConsumable>());
             return level;
         }
 
-        private static MartialModifyStat Modify(MartialLevelupStatType type, string field, object target, int value)
+        private static MartialLearnCompareGroup BuildRequirements(List<RequirementDef> group, string at, PlayerStatManagerData player, List<string> errors)
         {
+            var built = new MartialLearnCompareGroup();
+            CharacterRegistry.SetField(built, "_devNote", "LoMScenarioAddon");
+            CharacterRegistry.SetField(built, "_itemList", group.Select(r =>
+            {
+                var item = new MartialLearnCompareItem();
+                EnumUtils.TryParseByStringValue<StatCompareType>(r.Op, out var op);
+                CharacterRegistry.SetField(item, "_compareOp", op);
+                CharacterRegistry.SetField(item, "_stat", RequiredStat(r, at, player, errors));
+                CharacterRegistry.SetField(item, "_value", r.Value);
+                return item;
+            }).ToArray());
+            return built;
+        }
+
+        private static MartialStatReference RequiredStat(RequirementDef r, string at, PlayerStatManagerData player, List<string> errors)
+        {
+            var items = Resources.FindObjectsOfTypeAll<ItemDatabase>().FirstOrDefault();
+            MartialStatReference reference = null;
+            switch (r.Kind)
+            {
+                case "stat":
+                    if (EnumUtils.TryParseByStringValue<GameStatType>(r.Id, out var stat))
+                        reference = Reference(MartialLevelupStatType.角色數值, "_stat", player.Stats.Get(stat));
+                    break;
+                case "affinity":
+                    if (EnumUtils.TryParseByStringValue<RelationshipStatType>(r.Id, out var character))
+                        reference = Reference(MartialLevelupStatType.好感度, "_relationship", player.Relationships.Get(character));
+                    break;
+                case "talent":
+                    reference = Reference(MartialLevelupStatType.天賦, "_talent", player.Talents.Get(r.Id));
+                    break;
+                case "book":
+                    reference = Reference(MartialLevelupStatType.書籍, "_book", items.Books.Get(r.Id) as Book);
+                    break;
+                case "misc":
+                    reference = Reference(MartialLevelupStatType.雜物, "_misc", items.Miscs.Get(r.Id) as Misc);
+                    break;
+                case "special":
+                    reference = Reference(MartialLevelupStatType.貴重品, "_specialItem", items.Special.Get(r.Id) as SpecialItem);
+                    break;
+            }
+            if (reference == null)
+                errors.Add($"{at}.requires: unknown {r.Kind} '{r.Id}'");
+            return reference;
+        }
+
+        private static MartialStatReference Reference(MartialLevelupStatType type, string field, Object target)
+        {
+            if (target == null)
+                return null;
             var reference = new MartialStatReference();
             CharacterRegistry.SetField(reference, "_type", type);
             CharacterRegistry.SetField(reference, field, target);
+            return reference;
+        }
+
+        /// <summary>
+        /// 修練画面の条件の文。本編は好感度の条件を判定できるが、画面に出す文を作らない (空の行になる)。
+        /// 本編のテキスト表には好感度用の書式があるので、それで文を作る。
+        /// </summary>
+        [HarmonyLib.HarmonyPostfix]
+        [HarmonyLib.HarmonyPatch(typeof(MartialPanel), "GetConditionText", typeof(MartialLearnCompareItem))]
+        private static void ConditionTextPostfix(MartialLearnCompareItem item, ref string __result)
+        {
+            if (item.Stat.StatType != MartialLevelupStatType.好感度 || !string.IsNullOrEmpty(__result))
+                return;
+            var locale = LocalizationManager.Instance.LocaleResolver;
+            __result = string.Format(locale.GetString("MartialCondition/Character"), locale.GetString(item.Stat.GetNameKey()), item.CompareOp.GetStringValue(),
+                item.Value, item.Stat.GetValue(), locale.GetString(item.Check() ? "System/AchieveText" : "System/NotAchieveText"));
+        }
+
+        private static MartialModifyStat Modify(MartialLevelupStatType type, string field, Object target, int value)
+        {
             var modify = new MartialModifyStat();
-            CharacterRegistry.SetField(modify, "_stat", reference);
+            CharacterRegistry.SetField(modify, "_stat", Reference(type, field, target));
             CharacterRegistry.SetField(modify, "_value", value);
             return modify;
         }

@@ -24,15 +24,21 @@ namespace LoMScenarioAddon
             string converted = SayLiteral.Replace(code, m =>
             {
                 string literal = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-                string text = Unescape(literal);
-                string key = $"LSA_{storyName}_{Fnv1a(text):x8}";
-                content.AddRuntimeText("Story/" + key, text);
+                string key = Register(storyName, Unescape(literal), content);
                 count++;
                 return $"say(luamanager.GetStoryText(\"{key}\"))";
             });
             if (count > 0 && Plugin.Log.IsDebugEnabled)
                 Plugin.Log.LogDebug($"story: {storyName}: {count} line(s) keyed for read tracking");
             return converted;
+        }
+
+        /// <summary>本文をテキスト表に登録し、そのキー (Story/ は除く) を返す。</summary>
+        internal static string Register(string storyName, string text, ScenarioContent content)
+        {
+            string key = $"LSA_{storyName}_{Fnv1a(text):x8}";
+            content.AddRuntimeText("Story/" + key, text);
+            return key;
         }
 
         /// <summary>Lua の文字列エスケープのうち、台詞で使うもの (\n \t \" \' \\) を戻す。</summary>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- プラグインが名前で触る本編の項目 (非公開のフィールドと、割り込む先のメソッド) が、導入済みのゲームにあるかを DLL の中身から確かめる。
+       ゲームは起動しない。先に src/LoMScenarioAddon をビルドしておく。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Mono.Cecil"><HintPath>$(BepInExCoreDir)/Mono.Cecil.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>

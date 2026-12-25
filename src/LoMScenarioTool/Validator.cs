@@ -14,12 +14,13 @@ namespace LoMScenarioTool
 {
     /// <summary>
     /// scenario フォルダの検査。ゲームを起動せずに分かる誤り (ファイルの不足・名前の打ち間違い・Lua の構文・画像の大きさ・訳の抜け) を探す。
-    /// 本編の名前 (本編のシナリオ・天賦・曲など) は手元に一覧が無いので確かめられない。
-    /// このシナリオの ID と同じ接頭辞 (例: lsa_) の名前だけ「打ち間違いの疑い」として警告し、それ以外は本編の名前とみなして情報に出す。
+    /// 本編の名前 (本編のシナリオ・天賦・曲など) は、ゲームから書き出した一覧 (Reference) があればそれで確かめる。
+    /// 無ければ、このシナリオの ID と同じ接頭辞 (例: lsa_) の名前だけ「打ち間違いの疑い」として警告し、それ以外は本編の名前とみなして情報に出す。
     /// </summary>
-    internal sealed class Validator
+    internal sealed partial class Validator
     {
         private readonly string _dir;
+        private readonly Reference _reference;
         private readonly Report _r;
         private ScenarioManifest _m;
         private readonly Dictionary<string, Dictionary<string, string>> _texts = new Dictionary<string, Dictionary<string, string>>();
@@ -30,9 +31,11 @@ namespace LoMScenarioTool
         public ScenarioManifest Manifest => _m;
         public long AudioBytes { get; private set; }
 
-        public Validator(string dir, Report report)
+        /// <param name="reference">書き出した公式データ。無ければ null。</param>
+        public Validator(string dir, Report report, Reference reference = null)
         {
             _dir = dir;
+            _reference = reference;
             _r = report;
         }
 
@@ -44,7 +47,10 @@ namespace LoMScenarioTool
             _prefixes = OwnPrefixes();
             CheckCharacters();
             CheckManifestStories();
-            CheckStories();
+            CheckConditions();
+            CheckPatches();
+            CheckStoryDefs();
+            CheckLua();
             CheckTalentsEffectsBooks();
             CheckDuels();
             CheckLibrary();
@@ -86,18 +92,25 @@ namespace LoMScenarioTool
             var ids = _m.Characters.Select(c => c.Id)
                 .Concat(_m.Flags.Select(f => f.Id)).Concat(_m.Talents.Select(t => t.Id)).Concat(_m.Books.Select(b => b.Id))
                 .Concat(_m.Effects.Select(e => e.Key)).Concat(_m.Duels.Select(d => d.Id)).Concat(_m.Endings.Select(e => e.Id))
-                .Concat(_m.Deaths).Concat(_m.Cgs).Concat(StoryNames());
+                .Concat(_m.Items.Select(i => i.Id)).Concat(_m.Dice.Select(d => d.Id)).Concat(_m.Patches.Select(p => p.Id)).Concat(_m.Missions.Select(m => m.Id))
+                .Concat(_m.Deaths).Concat(_m.Cgs).Concat(_m.Achievements).Concat(StoryNames());
             return new HashSet<string>(ids.Where(id => id != null && id.IndexOf('_') > 0).Select(id => id.Substring(0, id.IndexOf('_') + 1)));
         }
 
         private bool LooksOwn(string name) => _prefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal));
 
-        private void Unknown(string where, string kind, string name)
+        /// <param name="kind">書き出した公式データの中での種類。その一覧が無い種類なら null。</param>
+        private void Unknown(string where, string label, string name, string kind = null)
         {
+            bool listed = kind != null && _reference != null && _reference.Knows(kind);
+            if (listed && _reference.Has(kind, name))
+                return;
             if (LooksOwn(name))
-                _r.Warn(where, $"{kind} '{name}' はこのシナリオに無い (打ち間違い?)");
+                _r.Warn(where, $"{label} '{name}' はこのシナリオに無い (打ち間違い?)");
+            else if (listed)
+                _r.Warn(where, $"{label} '{name}' は本編にも無い (打ち間違い?)");
             else
-                _r.Info(where, $"{kind} '{name}' は本編の名前として扱う (確かめられない)");
+                _r.Info(where, $"{label} '{name}' は本編の名前として扱う (確かめられない)");
         }
 
         // ---- テキスト ----
@@ -267,7 +280,10 @@ namespace LoMScenarioTool
         private void CheckManifestStories()
         {
             foreach (var e in _m.Events)
+            {
                 RequireStory($"events.{e.Id}", e.Story);
+                Unknown($"events.{e.Id}", "position", e.Position, "position");
+            }
             foreach (var v in _m.Visits)
                 RequireStory($"visits.{v.Id}", v.Story);
             foreach (var e in _m.Endings)
@@ -302,31 +318,40 @@ namespace LoMScenarioTool
 
         // 本編の Lua の呼び出しのうち、名前 (文字列) を渡すもの
         private static readonly Regex CallPattern = new Regex(
-            @"\b(characters\.(?:LoadCharacterAsset|Get|GetPortrait|LoadCharacterPortrait)|flowcharts\.LoadView|mainui\.(?:Show(?:Big|Item)?Picture|DisplayMessage)|" +
+            @"\b(characters\.(?:LoadCharacterAsset|Get|GetPortrait|LoadCharacterPortrait)|flowcharts\.LoadView|mainui\.(?:Show(?:Big|Item)?Picture|DisplayMessage|DisplayItemMessage)|" +
             @"cgpanel\.Open|endgamepanel\.Open|luamanager\.(?:ChangeScene|SetNextScript|SetCurrentStoryScript|SetTempScript|Play(?:Music|Sound|EnvSound)|GetStoryText)|" +
-            @"statmodifymanager\.(?:AddTalent|AddBook|Character|SetFlag|AddFlag|AddStory)|checkpointmanager\.Condition)\s*\(([^()]*)\)");
+            @"statmodifymanager\.(?:AddTalent|(?:Add|Remove)(?:Book|Misc|Special)|Character|SetFlag|AddFlag|AddStory|AddAchievementLib)|" +
+            @"checkpointmanager\.(?:Condition|Switch)|lsa\.\w+)\s*\(([^()]*)\)");
 
-        private void CheckStories()
+        /// <summary>story/ (シナリオ)、patches/ (公式シナリオに差し込む分)、lib/ (--@include で取り込む分)。</summary>
+        private void CheckLua()
         {
-            foreach (var path in Files("story", "*.lua"))
+            foreach (var folder in new[] { "story", "patches", "lib" })
             {
-                _usedFiles.Add(path);
-                string name = Path.GetFileNameWithoutExtension(path);
-                string where = $"story/{name}.lua";
-                if (!ScenarioManifest.IdPattern.IsMatch(name))
-                    _r.Warn(where, "シナリオ名は英小文字で始まり、英小文字・数字・_ だけにする (本編の名前と重ならないよう接頭辞を付ける)");
-                string code = File.ReadAllText(path, Encoding.UTF8);
-                try
+                foreach (var path in Files(folder, "*.lua"))
                 {
-                    new Script(CoreModules.None).LoadString(code, null, name);
+                    if (folder != "lib")
+                        _usedFiles.Add(path);
+                    string name = Path.GetFileNameWithoutExtension(path);
+                    string where = $"{folder}/{name}.lua";
+                    if (!ScenarioManifest.IdPattern.IsMatch(name) && (folder != "story" || _reference == null || !_reference.Has("story", name)))
+                        _r.Warn(where, "名前は英小文字で始まり、英小文字・数字・_ だけにする" + (folder == "story" ? " (本編の名前と重ならないよう接頭辞を付ける)" : ""));
+                    var errors = new List<string>();
+                    string syntax = SyntaxError(ReadLua(folder, name, errors), name);
+                    foreach (var e in errors)
+                        _r.Error(where, e);
+                    if (syntax != null && folder == "patches")
+                        ReportPatchSyntax(where, name, syntax);
+                    else if (syntax != null)
+                        _r.Error(where, "Lua の構文エラー: " + syntax);
+                    string code = StripComments(File.ReadAllText(path, Encoding.UTF8));
+                    foreach (var call in FindCalls(code))
+                        CheckCall(where, name, call);
+                    CheckDiceCalls(where, code);
                 }
-                catch (SyntaxErrorException ex)
-                {
-                    _r.Error(where, "Lua の構文エラー: " + ex.DecoratedMessage);
-                }
-                foreach (var call in FindCalls(StripComments(code)))
-                    CheckCall(where, name, call);
             }
+            foreach (var path in Files("lib", "*.lua").Where(p => !_usedFiles.Contains(p)))
+                _r.Info("lib/" + Path.GetFileName(path), "どの Lua の --@include からも使われていない");
             foreach (var story in StoryNames().Where(s => !_referencedStories.ContainsKey(s)))
                 _r.Info($"story/{story}.lua", "scenario.json からも他のシナリオからも呼ばれていない (確認用に TestStoryName で呼ぶなら問題ない)");
         }
@@ -414,9 +439,11 @@ namespace LoMScenarioTool
             {
                 case "characters.LoadCharacterAsset":
                 case "characters.Get":
-                case "statmodifymanager.Character":
                     if (!IsOwnCharacter(a0))
-                        Unknown(where, "キャラ", a0);
+                        Unknown(where, "キャラ", a0, "character");
+                    break;
+                case "statmodifymanager.Character":
+                    CheckValueId(where, "affinity", a0);
                     break;
                 case "characters.GetPortrait":
                 case "characters.LoadCharacterPortrait":
@@ -448,15 +475,15 @@ namespace LoMScenarioTool
                     break;
                 case "cgpanel.Open":
                     if (!_m.Cgs.Contains(a0))
-                        Unknown(where, "CG (scenario.json の cgs)", a0);
+                        Unknown(where, "CG (scenario.json の cgs)", a0, "cg");
                     break;
                 case "endgamepanel.Open":
                     if (!_m.Endings.Any(e => e.Id == a0))
-                        Unknown(where, "エンディング (scenario.json の endings)", a0);
+                        Unknown(where, "エンディング (scenario.json の endings)", a0, "ending");
                     break;
                 case "luamanager.ChangeScene":
                     if (a0 == "GameOver" && a1 != null && !_m.Deaths.Contains(a1))
-                        Unknown(where, "死亡エンディング (scenario.json の deaths)", a1);
+                        Unknown(where, "死亡エンディング (scenario.json の deaths)", a1, "death");
                     else if (a0 == "Combat" && a1 != null && !_m.Duels.Any(d => d.Id == a1))
                         Unknown(where, "決闘 (scenario.json の duels)", a1);
                     break;
@@ -482,30 +509,61 @@ namespace LoMScenarioTool
                         Unknown(where, "テキスト Story/", a0);
                     break;
                 case "statmodifymanager.AddTalent":
-                    if (!_m.Talents.Any(t => t.Id == a0))
-                        Unknown(where, "天賦", a0);
+                    CheckValueId(where, "talent", a0);
                     break;
                 case "statmodifymanager.AddBook":
-                    if (!_m.Books.Any(b => b.Id == a0))
-                        Unknown(where, "秘笈", a0);
+                case "statmodifymanager.RemoveBook":
+                    CheckValueId(where, "book", a0);
+                    break;
+                case "statmodifymanager.AddMisc":
+                case "statmodifymanager.RemoveMisc":
+                    CheckValueId(where, "misc", a0);
+                    break;
+                case "statmodifymanager.AddSpecial":
+                case "statmodifymanager.RemoveSpecial":
+                    CheckValueId(where, "special", a0);
+                    break;
+                case "statmodifymanager.AddAchievementLib":
+                    CheckValueId(where, "achievement", a0);
+                    break;
+                case "mainui.DisplayItemMessage":
+                    string id = call.Args.Count > 2 ? call.Args[2] : null;
+                    if (!new[] { "misc", "special", "book" }.Contains(a0) || (a1 != null && a1 != "add" && a1 != "remove"))
+                        _r.Error(where, "mainui.DisplayItemMessage は (\"misc\" / \"special\" / \"book\", \"add\" / \"remove\", ID) の順に書く");
+                    else if (id != null)
+                        CheckValueId(where, a0, id);
                     break;
                 case "statmodifymanager.SetFlag":
                 case "statmodifymanager.AddFlag":
-                    if (!IsOwnFlag(a0))
-                        Unknown(where, "フラグ", a0);
+                    CheckValueId(where, "flag", a0);
                     break;
                 case "statmodifymanager.AddStory":
                     RequireText(where, "LegendInfo/" + a0);
                     break;
                 case "checkpointmanager.Condition":
-                    if (!_m.Conditions.ContainsKey(a0) && !_m.Endings.Any(e => e.ConditionName == a0))
-                        Unknown(where, "条件 (scenario.json の conditions)", a0);
+                    if (!_m.Endings.Any(e => e.ConditionName == a0))
+                        CheckValueId(where, "condition", a0);
+                    break;
+                case "checkpointmanager.Switch":
+                    if (!_m.Switches.Any(s => s.Name == a0))
+                        Unknown(where, "分岐 (scenario.json の switches)", a0, "switch");
+                    break;
+                default:
+                    if (call.Name.StartsWith("lsa.", StringComparison.Ordinal))
+                    {
+                        string kind = call.Name.Substring("lsa.".Length);
+                        if (ConditionValues.ById.Contains(kind))
+                            CheckValueId(where, kind, a0);
+                        else if (kind != "dice" && kind != "time")
+                            _r.Error(where, $"{call.Name} という関数は無い (使えるのは {string.Join(" ", ConditionValues.ById)} time dice)");
+                    }
                     break;
             }
         }
 
         private bool IsOwnFlag(string name) =>
-            _m.Flags.Any(f => f.Id == name) || _m.Events.Any(e => e.OnceFlag == name) || _m.Visits.Any(v => v.OnceFlag == name) || _m.Duels.Any(d => d.WonFlag == name);
+            _m.Flags.Any(f => f.Id == name) || _m.Events.Any(e => e.OnceFlag == name) || _m.Visits.Any(v => v.OnceFlag == name) || _m.Duels.Any(d => d.WonFlag == name)
+            || _m.Patches.Any(p => p.Once && p.OnceFlag == name) || _m.Missions.Any(m => m.OnceFlag == name);
 
         private void StoryCall(string where, string story, string target, int line)
         {
@@ -514,13 +572,13 @@ namespace LoMScenarioTool
             if (StoryExists(target))
                 MarkStory(target, story, line);
             else
-                Unknown(where, "シナリオ", target);
+                Unknown(where, "シナリオ", target, "story");
         }
 
         private void AudioCall(string where, string folder, string kind, string name)
         {
             if (!File.Exists(Path.Combine(Path.Combine(_dir, folder), name + ".wav")))
-                Unknown(where, kind, name);
+                Unknown(where, kind, name, folder == "sounds" ? "sound" : folder);
         }
 
         // ---- 天賦・効果・秘笈・決闘・図鑑 ----
@@ -532,6 +590,7 @@ namespace LoMScenarioTool
                 string where = "talents." + t.Id;
                 RequireText(where, "PlayerTalent/Name/" + t.Id);
                 RequireText(where, "PlayerTalent/Desc/" + t.Id);
+                Unknown(where, "base の天賦", t.Base, "talent");
                 if (t.Effect != null && !_m.Effects.Any(e => e.Key == t.Effect))
                     Unknown(where, "効果", t.Effect);
                 if (t.Effect != null && t.DisplayLevel == true)
@@ -551,12 +610,13 @@ namespace LoMScenarioTool
                 RequireText(where, "Book/Title/" + b.Id);
                 RequireText(where, "Book/Name/" + b.Id);
                 RequireText(where, "Book/Desc/" + b.Id);
+                Unknown(where, "base の秘笈", b.Base, "book");
                 CheckPng($"books/{b.Id}.png", 312, 300, true);
-                foreach (var level in b.Levels)
-                    foreach (var talent in level.Talents.Keys.Where(k => !_m.Talents.Any(t => t.Id == k)))
-                        Unknown(where, "天賦", talent);
-                foreach (var ch in b.Levels.SelectMany(l => l.Affinity.Keys).Distinct().Where(k => !IsOwnCharacter(k)))
-                    Unknown(where, "キャラ", ch);
+                foreach (var talent in b.Levels.SelectMany(l => l.Talents.Keys).Distinct())
+                    CheckValueId(where, "talent", talent);
+                foreach (var ch in b.Levels.SelectMany(l => l.Affinity.Keys).Distinct())
+                    CheckValueId(where, "affinity", ch);
+                CheckRequirements(b);
             }
         }
 
@@ -573,10 +633,10 @@ namespace LoMScenarioTool
                 foreach (var kind in new[] { "normal", "attack", "hurt", "defence" })
                     if (!File.Exists(Path.Combine(Path.Combine(CharDir(d.Character), "combat"), kind + ".png")))
                         _r.Info(where, $"characters/{d.Character}/combat/{kind}.png が無い ({(kind == "normal" ? "avatar.png" : "normal.png か avatar.png")} で出る)");
-                foreach (var t in d.Talents.Where(t => !_m.Talents.Any(x => x.Id == t.Id)))
-                    Unknown(where, "天賦", t.Id);
-                if (d.Music != null && !File.Exists(Path.Combine(Path.Combine(_dir, "music"), d.Music + ".wav")))
-                    Unknown(where, "曲", d.Music);
+                foreach (var t in d.Talents)
+                    CheckValueId(where, "talent", t.Id);
+                if (d.Music != null)
+                    AudioCall(where, "music", "曲", d.Music);
             }
         }
 
@@ -653,7 +713,7 @@ namespace LoMScenarioTool
             foreach (var dir in Directory.Exists(chars) ? Directory.GetDirectories(chars) : new string[0])
                 if (!IsOwnCharacter(Path.GetFileName(dir)))
                     _r.Info("characters/" + Path.GetFileName(dir), "scenario.json の characters に無いキャラのフォルダ (使われない)");
-            foreach (var folder in new[] { "books", "endings", "cgs", "pictures", "backgrounds" })
+            foreach (var folder in new[] { "books", "items", "achievements", "endings", "cgs", "pictures", "backgrounds" })
                 foreach (var path in Files(folder, "*.png").Where(p => !_usedFiles.Contains(p)))
                     _r.Info($"{folder}/{Path.GetFileName(path)}", "どこからも使われていない");
         }

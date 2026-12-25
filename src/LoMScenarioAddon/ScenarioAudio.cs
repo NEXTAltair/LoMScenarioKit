@@ -66,6 +66,9 @@ namespace LoMScenarioAddon
             }
         }
 
+        /// <summary>本編の名前→キー表に足した自前の音か (キーで見分ける)。</summary>
+        internal static bool IsOwn(string key) => key.StartsWith(KeyPrefix, StringComparison.Ordinal);
+
         internal static bool HasAny => Music.Names.Count + Sounds.Names.Count + Env.Names.Count > 0;
 
         /// <summary>場面の読み込みごと。初回に SoundBank を読み込み、名前→キー表に自前の音を足す (足してあれば何もしない)。</summary>

@@ -4,6 +4,7 @@
 -- 試作キャラへの訪問 (scenario.json の visits.visit_test)。
 -- 出会い済み (フラグ lsa_met = 1) なら、自由行動で裏山をクリックしたときに本来の行動の代わりにここへ来る。
 -- 雑談メニューは本編と同じ menudialogs.Talk。選択肢は "アイコン+文言+0+0"、"~x" で非表示。
+--@include lsa_common
 
 -- 背景は自前の backgrounds/lsa_camp.png。書き方は本編の背景と同じ
 runwait(flowcharts.LoadView("lsa_camp"))
@@ -20,7 +21,15 @@ wait(0.5)
 setsaydialog(saydialogs.character)
 characters.Focus("lsa_test")
 setcharacter(characters.Get("lsa_test"), characters.GetPortrait("lsa_test", "normal"))
-say("よう、来たか。")
+-- 番号で分ける (scenario.json の switches.lsa_test_greeting)。1: 親しい、2: 茶葉を持っている、3: どちらでもない
+local greeting = checkpointmanager.Switch("lsa_test_greeting")
+if greeting == 1 then
+	say("よう、待ってたぞ。")
+elseif greeting == 2 then
+	say("よう、来たか。茶葉はまだ残ってるか？")
+else
+	say("よう、来たか。")
+end
 
 -- 雑談メニュー。「旅の話」は好感度が一定以上 (scenario.json の conditions.lsa_test_close) のときだけ出る
 setmenudialog(menudialogs.Talk)
@@ -32,6 +41,7 @@ talk[4] = "talk+本来の用事を済ませる+0+0"
 talk[5] = "talk+手合わせを願う+0+0"
 talk[6] = "talk+（試験）死亡エンディング+0+0"
 talk[7] = "talk+（試験）本編の曲に切り替える+0+0"
+talk[8] = "talk+（試験）茶をいれてみる+0+0"
 local choice = choose(talk)
 menudialogs.Talk.SetActive(false)
 
@@ -55,6 +65,21 @@ elseif choice == 3 then
 	wait(1)
 	-- 試作ルートに入る (エンディングの条件。scenario.json の endings)
 	statmodifymanager.SetFlag("lsa_route", 1)
+elseif choice == 8 then
+	-- サイコロ判定 (scenario.json の dice.lsa_tea_brew)。選択肢は results と同じ順に書き、何番目の結果になったかが返る
+	local result = lsa.dice("lsa_tea_brew", { "香りよくいれられた", "渋くなってしまった" })
+	lsa_talk("lsa_test", result == 1 and "smile" or "normal")
+	if result == 1 then
+		say("うまい。……この茶葉、少し持っていけ。食堂でいれるといい。")
+		-- 雑物 (scenario.json の items.lsa_tea)。入手の表示は本編の命令がそのまま使える
+		statmodifymanager.AddMisc("lsa_tea", 2)
+		mainui.DisplayItemMessage("misc", "add", "lsa_tea")
+		wait(1)
+		-- 風雲史 (scenario.json の achievements)。初めてのときだけ表示が出る
+		runwait(statmodifymanager.AddAchievementLib("lsa_ach_tea"))
+	else
+		say("……渋いな。まあ、茶は茶だ。")
+	end
 elseif choice == 7 then
 	-- 本編の曲へ。自前の曲は本編と同じく止まって切り替わる
 	luamanager.PlayMusic("普通_001")

@@ -42,3 +42,15 @@ Library/Desc/lsa_cg_test,"旅立ちの前夜
 三人は焚き火を囲み
 夜更けまで語り合った
 （試作のCG）"
+Misc/Title/lsa_tea,客人の茶葉
+Misc/Name/lsa_tea,客人の茶葉
+Misc/Desc/lsa_tea,"客人が旅先で手に入れた茶葉。食堂でいれられる。
+（LoMScenarioAddon の試作の雑物）"
+Special/Title/lsa_letter,客人の手紙
+Special/Name/lsa_letter,客人の手紙
+Special/Desc/lsa_letter,"客人から届いた短い手紙。
+（LoMScenarioAddon の試作の貴重品）"
+DiceHeader/lsa_tea_brew,茶をいれる
+Library/Title/lsa_ach_tea,茶のたしなみ
+Library/Desc/lsa_ach_tea,"客人に茶をいれて、うまいと言わせた。
+（LoMScenarioAddon の試作の風雲史）"

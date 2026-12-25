@@ -23,6 +23,8 @@ namespace LoMScenarioAddon
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly FieldInfo PositionConfigField = typeof(CheckPointManager).GetField("_position", Private);
         private static readonly FieldInfo GameTimeDataField = typeof(PlayerStatManagerData).GetField("_gameTimeData", Private);
+        private static readonly FieldInfo WeaponUpgradesField = typeof(PlayerStatManagerData).GetField("_weaponUpgradeItems", Private);
+        private static readonly FieldInfo PoisonUpgradesField = typeof(PlayerStatManagerData).GetField("_poisonUpgradeItems", Private);
 
         private static readonly Dictionary<string, PositionEventData> _built = new Dictionary<string, PositionEventData>();
         private static readonly HashSet<string> _failed = new HashSet<string>();
@@ -55,6 +57,8 @@ namespace LoMScenarioAddon
             }
             var onceFlags = Events.Where(e => e.Once).Select(e => e.OnceFlag)
                 .Concat(Plugin.Manifest.Visits.Where(v => v.Once).Select(v => v.OnceFlag))
+                .Concat(Plugin.Manifest.Patches.Where(p => p.Once).Select(p => p.OnceFlag))
+                .Concat(Plugin.Manifest.Missions.Select(m => m.OnceFlag))
                 .Concat(Plugin.Manifest.Duels.Select(d => d.WonFlag));
             foreach (var name in onceFlags)
             {
@@ -220,7 +224,8 @@ namespace LoMScenarioAddon
 
         /// <summary>
         /// { "logic": "AND"|"OR", "items": [ { "left": 値, "op": "&gt;=", "right": 値 } ] } を比較の並びにする。
-        /// OR は本編の「條件設定」(ConditionResultData) で包み、呼び出し側の AND に 1 つの比較として混ぜる。
+        /// items の中には同じ形の条件をそのまま入れ子にできる (AND の中の OR など)。
+        /// OR と入れ子は本編の「條件設定」(ConditionResultData) で包み、呼び出し側の AND に 1 つの比較として混ぜる。
         /// </summary>
         private static List<StatCompareItem> ConditionParts(Dictionary<string, object> when, string where, List<string> errors)
         {
@@ -235,6 +240,11 @@ namespace LoMScenarioAddon
             {
                 var item = list[i] as Dictionary<string, object>;
                 string at = $"{where}.items[{i}]";
+                if (item != null && item.ContainsKey("items"))
+                {
+                    items.Add(Compare(ConditionValue(BuildCondition(item, at, errors)), "=", ConstValue(1), errors));
+                    continue;
+                }
                 if (item == null || !item.ContainsKey("left") || !item.ContainsKey("op") || !item.ContainsKey("right"))
                 {
                     errors.Add($"{at}: needs 'left', 'op' and 'right'");
@@ -245,18 +255,26 @@ namespace LoMScenarioAddon
 
             string logic = when.TryGetValue("logic", out var l) ? l as string : "AND";
             if (string.Equals(logic, "OR", StringComparison.OrdinalIgnoreCase))
-            {
-                var nested = ScriptableObject.CreateInstance<ConditionResultData>();
-                nested.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                var orItem = Condition(items, LogicOperatorType.OR);
-                CharacterRegistry.SetField(nested, "_items", new List<ConditionResultItem> { orItem });
-                var reference = NewReference(StatCheckType.條件設定);
-                CharacterRegistry.SetField(reference, "_condition", nested);
-                return new List<StatCompareItem> { Compare(reference, "=", ConstValue(1), errors) };
-            }
+                return new List<StatCompareItem> { Compare(ConditionValue(Condition(items, LogicOperatorType.OR)), "=", ConstValue(1), errors) };
             if (!string.Equals(logic, "AND", StringComparison.OrdinalIgnoreCase))
                 errors.Add($"{where}: logic must be \"AND\" or \"OR\"");
             return items;
+        }
+
+        /// <summary>条件を「成立なら 1、不成立なら 0」の値にする。</summary>
+        private static StatValueReference ConditionValue(ConditionResultItem item)
+        {
+            var data = ScriptableObject.CreateInstance<ConditionResultData>();
+            data.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            CharacterRegistry.SetField(data, "_items", new List<ConditionResultItem> { item });
+            return ConditionValue(data);
+        }
+
+        private static StatValueReference ConditionValue(ConditionResultData data)
+        {
+            var reference = NewReference(StatCheckType.條件設定);
+            CharacterRegistry.SetField(reference, "_condition", data);
+            return reference;
         }
 
         private static ConditionResultItem Condition(List<StatCompareItem> items, LogicOperatorType logic = LogicOperatorType.AND)
@@ -291,16 +309,19 @@ namespace LoMScenarioAddon
         /// <summary>
         /// 値の書き方:
         ///   数値 / {"flag": "名前"} / {"affinity": "キャラID"} / {"stat": "mental"} /
-        ///   {"time": "now"} / {"time": [年, 月, 旬(1〜3)]} / {"random": [最小, 最大]}
+        ///   {"time": "now"} / {"time": [年, 月, 旬(1〜3)]} / {"random": [最小, 最大]} /
+        ///   {"misc": "雑物ID"} / {"special": "貴重品ID"} / {"book": "秘笈ID"} (数) / {"book_level": "秘笈ID"} (段階) /
+        ///   {"talent": "天賦ID"} (レベル) / {"development": "開発項目"} (済みなら 1) / {"development_level": "開発項目"} /
+        ///   {"achievement": "風雲史"} (回数) / {"condition": "条件名"} (成立なら 1)
         /// </summary>
-        private static StatValueReference Value(object value, string where, List<string> errors)
+        internal static StatValueReference Value(object value, string where, List<string> errors)
         {
             if (value is double d)
                 return ConstValue((int)Math.Round(d));
             var obj = value as Dictionary<string, object>;
             if (obj == null || obj.Count != 1)
             {
-                errors.Add($"{where}: must be a number or an object with one of flag / affinity / stat / time / random");
+                errors.Add($"{where}: must be a number or an object with one of {string.Join(" / ", ConditionValues.Kinds)}");
                 return null;
             }
             var pair = obj.First();
@@ -373,9 +394,89 @@ namespace LoMScenarioAddon
                     CharacterRegistry.SetField(r, "_randomMax", (int)(double)mm[1]);
                     return r;
                 }
+
+                case "condition":
+                {
+                    if (pair.Value is string name)
+                    {
+                        // 同名なら本編を優先する。本編の条件は会話の画面にしか読み込まれていない
+                        var official = Resources.FindObjectsOfTypeAll<ConditionResultData>().FirstOrDefault(c => c.name == name);
+                        if (official != null)
+                            return ConditionValue(official);
+                        if (ScenarioConditions.TryGetOwn(name, out var own) && own != null)
+                            return ConditionValue(own);
+                    }
+                    return Missing(where, "condition", pair.Value, errors);
+                }
             }
+
+            if (pair.Value is string assetId)
+            {
+                var reference = GameDataValue(pair.Key, assetId, player);
+                if (reference != null)
+                    return reference;
+            }
+            if (ConditionValues.Kinds.Contains(pair.Key))
+                return Missing(where, pair.Key, pair.Value, errors);
             errors.Add($"{where}: unknown value type '{pair.Key}'");
             return null;
+        }
+
+        private static StatValueReference Missing(string where, string kind, object id, List<string> errors)
+        {
+            errors.Add($"{where}: unknown {kind} '{id}'");
+            return null;
+        }
+
+        /// <summary>本編のデータ (持ち物・秘笈・天賦・開発項目・風雲史) を ID で探し、その数や段階を読む値にする。無ければ null。</summary>
+        private static StatValueReference GameDataValue(string kind, string id, PlayerStatManagerData player)
+        {
+            var items = Resources.FindObjectsOfTypeAll<ItemDatabase>().FirstOrDefault();
+            switch (kind)
+            {
+                case "misc":
+                    return Reference(StatCheckType.雜物, "_misc", items != null ? items.Miscs.Get(id) as Misc : null);
+                case "special":
+                    return Reference(StatCheckType.貴重品, "_specialItem", items != null ? items.Special.Get(id) as SpecialItem : null);
+                case "book":
+                    return Reference(StatCheckType.書籍, "_book", items != null ? items.Books.Get(id) as Book : null);
+                case "book_level":
+                    return Reference(StatCheckType.秘笈等級, "_book", items != null ? items.Books.Get(id) as Book : null);
+                case "talent":
+                    return Reference(StatCheckType.技能, "_talentData", player != null ? player.Talents.Get(id) : null);
+                case "development":
+                    return Reference(StatCheckType.已開發項目, "_upgradeItemData", FindDevelopment(player, id));
+                case "development_level":
+                    return Reference(StatCheckType.開發項目等級, "_upgradeItemData", FindDevelopment(player, id));
+                case "achievement":
+                    var library = Resources.FindObjectsOfTypeAll<LibrarySystem>().FirstOrDefault();
+                    return Reference(StatCheckType.風雲史, "_libraryAchieve",
+                        library != null ? library.Achievement.List.FirstOrDefault(x => x != null && x.name == id) : null);
+                default:
+                    return null;
+            }
+        }
+
+        private static StatValueReference Reference(StatCheckType type, string field, UnityEngine.Object target)
+        {
+            if (target == null)
+                return null;
+            var r = NewReference(type);
+            CharacterRegistry.SetField(r, field, target);
+            return r;
+        }
+
+        private static UpgradeItemData FindDevelopment(PlayerStatManagerData player, string key)
+        {
+            return player != null ? Developments(player).FirstOrDefault(x => x.Key == key) : null;
+        }
+
+        /// <summary>本編の開発項目 (鍛造と毒)。</summary>
+        internal static IEnumerable<UpgradeItemData> Developments(PlayerStatManagerData player)
+        {
+            return new[] { WeaponUpgradesField, PoisonUpgradesField }
+                .Select(f => f.GetValue(player) as UpgradeItemCollectionData)
+                .Where(c => c != null).SelectMany(c => c.List).Where(x => x != null);
         }
 
         private static StatValueReference FlagValue(string name, List<string> errors, string where = null)

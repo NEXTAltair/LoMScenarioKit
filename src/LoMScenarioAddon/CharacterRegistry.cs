@@ -98,6 +98,7 @@ namespace LoMScenarioAddon
             // 1つの段階が失敗しても他の段階と登録完了の印は止めない (失敗を毎秒やり直さない)
             Step("flags", PositionEvents.RegisterFlags);
             Step("talents", () => Talents.Register(data));
+            Step("items", Items.Register);
             Step("books", () => Books.Register(data));
             Step("ending cards", () => Endings.RegisterCards(Resources.FindObjectsOfTypeAll<LibrarySystem>().FirstOrDefault()));
             Registered = true;

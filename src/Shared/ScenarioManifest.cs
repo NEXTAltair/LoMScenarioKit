@@ -139,6 +139,8 @@ namespace LoMScenarioAddon.Shared
         public readonly Dictionary<string, int> Talents = new Dictionary<string, int>();
         /// <summary>好感度の増減 (キャラ ID)。</summary>
         public readonly Dictionary<string, int> Affinity = new Dictionary<string, int>();
+        /// <summary>修練の条件。外側はすべて成り立つ必要があり、内側はどれか 1 つでよい。空ならいつでも修練できる。</summary>
+        public readonly List<List<RequirementDef>> Requires = new List<List<RequirementDef>>();
     }
 
     /// <summary>
@@ -193,7 +195,7 @@ namespace LoMScenarioAddon.Shared
     /// <summary>
     /// scenario/scenario.json。パッチャーとプラグインが同じファイルを読む。
     /// </summary>
-    internal sealed class ScenarioManifest
+    internal sealed partial class ScenarioManifest
     {
         public const string FileName = "scenario.json";
 
@@ -279,7 +281,7 @@ namespace LoMScenarioAddon.Shared
                 manifest.Flags.Add(new FlagDef { Id = id, Default = GetInt(obj, "default", 0) });
             }
 
-            // events と visits の ID は1回きりのフラグ名 (lsa_done_<id>) を共有するので、まとめて重複を確かめる。
+            // events・visits・patches・missions の ID は1回きりのフラグ名 (lsa_done_<id>) を共有するので、まとめて重複を確かめる。
             var eventIds = new HashSet<string>();
             foreach (var item in GetList(root, "events"))
             {
@@ -340,6 +342,7 @@ namespace LoMScenarioAddon.Shared
                 }
                 manifest.Visits.Add(visit);
             }
+            manifest.LoadStoryDefs(root, eventIds, warnings);
 
             foreach (var (key, target) in new[] { ("deaths", manifest.Deaths), ("cgs", manifest.Cgs) })
             {
@@ -504,6 +507,8 @@ namespace LoMScenarioAddon.Shared
                     if (!(lv is Dictionary<string, object> lvObj))
                         continue;
                     var level = new BookLevelDef { Points = Math.Max(1, GetInt(lvObj, "points", 1)) };
+                    if (lvObj.TryGetValue("requires", out var requires))
+                        LoadRequirements(requires as Dictionary<string, object>, level.Requires, $"book '{id}'.levels[{book.Levels.Count}].requires", warnings);
                     foreach (var (key, target) in new[] { ("stats", level.Stats), ("talents", level.Talents), ("affinity", level.Affinity) })
                     {
                         if (lvObj.TryGetValue(key, out var v) && v is Dictionary<string, object> numbers)

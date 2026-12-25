@@ -1,0 +1,55 @@
+// Copyright (C) 2026 NEXTAltair
+// GPL-3.0-only with the additional permission in LICENSE-GAME-EXCEPTION.txt.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using LoMScenarioAddon.Shared;
+
+namespace LoMScenarioTool
+{
+    /// <summary>
+    /// ゲームから手元に書き出した公式データ (プラグインの設定 ExportReference)。
+    /// あれば、差し込みの目印の行と公式の名前まで確かめられる。無くても検査はできる。
+    /// </summary>
+    internal sealed class Reference
+    {
+        private readonly string _dir;
+        private readonly Dictionary<string, HashSet<string>> _names = new Dictionary<string, HashSet<string>>();
+
+        private Reference(string dir)
+        {
+            _dir = dir;
+            foreach (var row in Csv.Parse(File.ReadAllText(Path.Combine(dir, ReferenceFiles.NamesFile), Encoding.UTF8)).Where(r => r.Count >= 2))
+                Names(row[0]).Add(row[1]);
+            string stories = Path.Combine(dir, ReferenceFiles.StoryFolder);
+            if (Directory.Exists(stories))
+                Names("story").UnionWith(Directory.GetFiles(stories, "*.lua").Select(Path.GetFileNameWithoutExtension));
+        }
+
+        /// <summary>書き出したデータを読む。そのフォルダに無ければ null。</summary>
+        public static Reference Load(string dir)
+        {
+            return dir != null && File.Exists(Path.Combine(dir, ReferenceFiles.NamesFile)) ? new Reference(dir) : null;
+        }
+
+        /// <summary>この種類の一覧を持っているか。持っていなければ、名前が無くても間違いとは言えない。</summary>
+        public bool Knows(string kind) => _names.ContainsKey(kind);
+
+        public bool Has(string kind, string name) => _names.TryGetValue(kind, out var names) && names.Contains(name);
+
+        /// <summary>公式シナリオの本文。無ければ null。</summary>
+        public string Story(string name)
+        {
+            return Has("story", name) ? File.ReadAllText(Path.Combine(Path.Combine(_dir, ReferenceFiles.StoryFolder), name + ".lua"), Encoding.UTF8) : null;
+        }
+
+        private HashSet<string> Names(string kind)
+        {
+            if (!_names.TryGetValue(kind, out var names))
+                _names[kind] = names = new HashSet<string>(StringComparer.Ordinal);
+            return names;
+        }
+    }
+}

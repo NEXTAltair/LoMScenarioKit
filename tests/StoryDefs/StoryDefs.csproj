@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- scenario.json の読み込み、公式シナリオへの差し込み、検査ツールの判定。ゲームの DLL は使わない -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Shared/*.cs" LinkBase="Shared" />
+    <Compile Include="../../src/LoMScenarioTool/*.cs" Exclude="../../src/LoMScenarioTool/Program.cs" LinkBase="Tool" />
+    <Compile Include="../../src/LoMScenarioAddon/Audio/WavFile.cs" LinkBase="Tool" />
+    <!-- ゲーム (Fungus) と同じ Lua 実装 -->
+    <PackageReference Include="MoonSharp" Version="2.0.0" />
+  </ItemGroup>
+</Project>
