@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using LoMScenarioAddon;
 using LoMScenarioAddon.Audio;
 using LoMScenarioAddon.Shared;
 using LoMScenarioTool;
@@ -27,6 +29,7 @@ internal static class Program
             CheckVersions();
             CheckAudioFiles();
             CheckBank();
+            CheckSoundLoader();
             CheckMp4();
             CheckValidator();
             CheckReference();
@@ -90,6 +93,10 @@ internal static class Program
 
     private static void CheckAudioFiles()
     {
+        RuntimeHelpers.RunClassConstructor(typeof(AudioFile).TypeHandle);
+        var tables = (Array)typeof(NLayer.Decoder.Huffman).GetField("_llCache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        Check(tables.Cast<object>().All(t => t != null), "tables shared by all mp3 files are ready before the first one is read");
+
         var ogg = AudioFile.Read(Path.Combine(_sample, "music/lsa_night.ogg"));
         Check(ogg.Channels == 2 && ogg.SampleRate == 44100 && Math.Abs(ogg.Seconds - 8) < 0.01 && Peak(ogg) > 3000, $"ogg: {ogg.Channels}ch {ogg.Seconds}s peak {Peak(ogg)}");
         Check(BitConverter.ToUInt32(ogg.SampleChunk, 44) == 88200 && BitConverter.ToUInt32(ogg.SampleChunk, 48) == 88200 + 264600 - 1, "loop points from the ogg tags");
@@ -137,7 +144,7 @@ internal static class Program
         var night = AudioFile.Read(Path.Combine(_sample, "music/lsa_night.ogg"));
         var smile = AudioFile.Read(Path.Combine(_sample, "voices/lsa_media_smile.mp3"));
         builder.Add(new BankBuilder.Entry { EventName = "Music_LSA_night", Bus = "Music", Loop = true, StopBusFirst = true, Wav = night });
-        builder.Add(new BankBuilder.Entry { EventName = "Sound_LSA_voice_smile", Bus = "SFX", Wav = smile });
+        builder.Add(new BankBuilder.Entry { EventName = "Voice_LSA_smile", Bus = "SFX", Wav = smile });
         byte[] bank = builder.Build();
 
         var chunks = new Dictionary<string, (int At, int Size)>();
@@ -161,7 +168,7 @@ internal static class Program
         for (int i = 0; i < BitConverter.ToInt32(bank, chunks["HIRC"].At); i++, at += 5 + BitConverter.ToInt32(bank, at + 1))
             objects[BitConverter.ToUInt32(bank, at + 5)] = (bank[at], at + 5);
         Check(at == bank.Length && objects.Count == 7, "objects fill their chunk");
-        foreach (var (name, actions) in new[] { ("Music_LSA_night", 2), ("Sound_LSA_voice_smile", 1) })
+        foreach (var (name, actions) in new[] { ("Music_LSA_night", 2), ("Voice_LSA_smile", 1) })
         {
             var ev = objects[BankBuilder.Hash(name)];
             Check(ev.Type == 4 && bank[ev.At + 4] == actions, "event " + name);
@@ -169,6 +176,101 @@ internal static class Program
             var sound = objects[BitConverter.ToUInt32(bank, play.At + 6)];
             Check(play.Type == 3 && sound.Type == 2 && media.ContainsKey(BitConverter.ToUInt32(bank, sound.At + 9)), "event plays its own sound: " + name);
         }
+    }
+
+    // ---- 音の読み込み ----
+
+    /// <summary>裏で読み込んだ音が鳴ること、置き場所が違う音を取り違えないこと、使わない音を手放すこと。</summary>
+    private static void CheckSoundLoader()
+    {
+        // 名前をつなげると同じになる組を、長さの違う音で置く
+        string dir = Path.Combine(_root, "sounds");
+        foreach (var (path, sample) in new[]
+        {
+            ("sounds/voice_hello.ogg", "music/lsa_night.ogg"), ("voices/hello.mp3", "voices/lsa_media_smile.mp3"),
+            ("sounds/video_hello.ogg", "music/lsa_night.ogg"), ("videos/hello.mp3", "voices/lsa_media_smile.mp3"),
+            ("videos/hello.mp4", "videos/lsa_movie.mp4"), ("music/theme.ogg", "music/lsa_night.ogg"), ("voices/笑い声.mp3", "voices/lsa_media_smile.mp3"),
+        })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dir, path)));
+            File.Copy(Path.Combine(_sample, sample), Path.Combine(dir, path));
+        }
+        int night = AudioFile.Read(Path.Combine(_sample, "music/lsa_night.ogg")).Pcm16.Length;
+        ScenarioAudio.Configure(dir);
+        Voices.Configure(dir);
+        Videos.Configure(dir);
+        ScenarioAudio.OnSceneLoaded();
+        RunFrames(() => AkSoundEngine.Banks.Count == 2);
+        Check(AkSoundEngine.Banks.Count == 2, "sound effects are loaded at the start");
+
+        Voices.OnLine("hello");
+        RunFrames(() => AkSoundEngine.Posted.Count == 1);
+        Check(AkSoundEngine.Posted.Count == 1 && PostedBank().Length < night / 2, "a voice is not mistaken for a sound effect");
+        var panel = new Mortal.Core.CgVideoPanel();
+        var video = Videos.TryOpen(panel, "hello", 0.5f);
+        RunFrames(() => !video.MoveNext() || panel._videoPlayer.isPlaying);
+        Check(AkSoundEngine.Posted.Count == 2 && PostedBank().Length < night / 2, "the sound of a video is not mistaken for a sound effect");
+        panel._videoPlayer.Finish();
+        Check(RunFrames(() => !video.MoveNext()) && !panel._videoPlayer.isPlaying && AkSoundEngine.Stopped.SequenceEqual(new[] { 2u }), "a video ends together with its sound");
+
+        Voices.SetNext("笑い声");
+        Voices.OnLine("hello");
+        Check(AkSoundEngine.Stopped.Last() == 1 && RunFrames(() => AkSoundEngine.Posted.Count == 3) && AkSoundEngine.Posted.Last() == "Voice_LSA_笑い声", "a voice can be chosen for the next line");
+        Voices.SetNext("笑い声");
+        Voices.Stop();
+        Voices.OnLine("no_voice");
+        Check(AkSoundEngine.Stopped.Last() == 3 && AkSoundEngine.Posted.Count == 3, "a choice for the next line does not outlive the scene");
+
+        Mortal.Core.SoundManager.Instance._currentMusic = "LSA_theme";
+        RunFrames(() => AkSoundEngine.Posted.Count == 4);
+        Check(AkSoundEngine.Posted.Last() == "Music_LSA_theme" && PostedBank().Length > night, "music starts as soon as it is ready");
+
+        // 上限を、曲 2 つ分より少なくする。曲を次々に使い、読み込みがすぐに済んだとき
+        SoundLoader.KeepBytes = night * 3 / 2;
+        var songs = "abc".Select(c => new SoundFile { Path = Path.Combine(dir, "music/theme.ogg"), EventName = "Music_LSA_" + c, Bus = "Music" }).ToList();
+        songs.ForEach(s => SoundLoader.Use(s));
+        RunFrames(() => songs.All(IsLoaded));
+        Check(songs.All(IsLoaded), "songs are kept right after they are loaded");
+        RunFrames(200);
+        Check(!songs.Any(IsLoaded) && AkSoundEngine.Banks.Values.Count(b => b.Length > night) == 3, "songs over the limit are unloaded, but not the one that is playing or the sound effects");
+        Check(!SoundLoader.Use(songs[0]) && RunFrames(() => SoundLoader.Use(songs[0])), "an unloaded song can be used again");
+
+        // 別の窓に切り替えている間は、コマが進まず時間だけが過ぎる。鳴らしているものだけで上限を超えていても、手放さない
+        SoundLoader.KeepBytes = night / 2;
+        UnityEngine.Time.unscaledDeltaTime = 60f;
+        RunFrames(1);
+        UnityEngine.Time.unscaledDeltaTime = 0.05f;
+        RunFrames(5);
+        Check(AkSoundEngine.Posted.Count == 4 && AkSoundEngine.Banks.ContainsKey(BankBuilder.Hash("LoMScenarioAddon_Music_LSA_theme")), "music keeps playing after a long pause");
+        Check(Plugin.Log.Errors.Count == 0, string.Join(" / ", Plugin.Log.Errors));
+    }
+
+    private static bool IsLoaded(SoundFile file) => AkSoundEngine.Banks.ContainsKey(BankBuilder.Hash("LoMScenarioAddon_" + file.EventName));
+
+    /// <summary>最後に鳴らした音が入っている SoundBank。イベントは SoundBank の最後にある。</summary>
+    private static byte[] PostedBank() =>
+        AkSoundEngine.Banks.Values.Single(b => b.AsSpan(b.Length - 24).IndexOf(BitConverter.GetBytes(BankBuilder.Hash(AkSoundEngine.Posted.Last()))) >= 0);
+
+    private static void RunFrames(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            ScenarioAudio.Tick();
+            Voices.Tick();
+        }
+    }
+
+    /// <summary>done が true を返すまでコマを進める。5秒待っても返らなければ false。</summary>
+    private static bool RunFrames(Func<bool> done)
+    {
+        for (int i = 0; i < 5000; i++)
+        {
+            RunFrames(1);
+            if (done())
+                return true;
+            System.Threading.Thread.Sleep(1);
+        }
+        return false;
     }
 
     // ---- 動画 ----

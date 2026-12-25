@@ -31,6 +31,7 @@ namespace LoMScenarioAddon
         private static readonly Regex OpenCall = new Regex(@"\bcgvideopanel\.Open\s*\(\s*[""']([^""'\n]+)[""']", RegexOptions.Compiled);
 
         private static readonly Dictionary<string, Video> _videos = new Dictionary<string, Video>();
+        private static uint _playing;
 
         internal static void Configure(string scenarioDir)
         {
@@ -45,7 +46,7 @@ namespace LoMScenarioAddon
                 {
                     Path = path,
                     Sound = sounds.TryGetValue(name, out var sound)
-                        ? new SoundFile { Path = sound, EventName = "Sound_LSA_video_" + name, Bus = "SFX" }
+                        ? new SoundFile { Path = sound, EventName = "Video_LSA_" + name, Bus = "SFX" }
                         : null,
                 };
             }
@@ -99,13 +100,12 @@ namespace LoMScenarioAddon
                 yield return null;
             }
 
-            uint playing = 0;
             if (error == null && video.Sound != null)
             {
                 for (float waited = 0f; !SoundLoader.Use(video.Sound) && !SoundLoader.HasFailed(video.Sound) && waited < PrepareSeconds; waited += Elapsed())
                     yield return null;
                 if (SoundLoader.Use(video.Sound))
-                    playing = AkSoundEngine.PostEvent(video.Sound.EventName, SoundManager.Instance.gameObject);
+                    _playing = AkSoundEngine.PostEvent(video.Sound.EventName, SoundManager.Instance.gameObject);
             }
             if (error == null)
                 player.Play();
@@ -125,8 +125,7 @@ namespace LoMScenarioAddon
 
             if (error != null)
                 Plugin.Log.LogError($"videos/{key}.mp4: {error}");
-            if (playing != 0)
-                AkSoundEngine.StopPlayingID(playing, 300);
+            StopSound();
             player.loopPointReached -= onEnd;
             player.errorReceived -= onError;
             player.Stop();
@@ -138,6 +137,14 @@ namespace LoMScenarioAddon
                 yield return group.DOFade(0f, fadeDuration).WaitForCompletion();
             else
                 group.alpha = 0f;
+        }
+
+        /// <summary>動画の音を止める。動画の途中でタイトル画面などへ移ると Open は最後まで進まないので、場面が変わったときにも呼ぶ。</summary>
+        internal static void StopSound()
+        {
+            if (_playing != 0)
+                AkSoundEngine.StopPlayingID(_playing, 300);
+            _playing = 0;
         }
 
         // 待った時間。メニューを開いて止めている間 (timeScale 0) は数えず、処理が長く止まった直後のコマも 1 コマ分として数える

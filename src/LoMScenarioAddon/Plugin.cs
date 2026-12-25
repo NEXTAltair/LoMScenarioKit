@@ -69,6 +69,7 @@ namespace LoMScenarioAddon
             {
                 ScenarioAudio.OnSceneLoaded();
                 Voices.Stop();
+                Videos.StopSound();
                 if (scene.name == "Title")
                     Guard("title_screen", () => TitleScreen.OnTitleScene(_checkUpdate.Value));
                 if (scene.name == "Story")

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using NLayer;
 using NVorbis;
+using Mp3Huffman = NLayer.Decoder.Huffman;
 
 namespace LoMScenarioAddon.Audio
 {
@@ -13,6 +14,17 @@ namespace LoMScenarioAddon.Audio
     internal static class AudioFile
     {
         public static readonly string[] Extensions = { ".wav", ".ogg", ".mp3" };
+
+        static AudioFile()
+        {
+            // NLayer は展開に使う表を、最初に使うときに作って全体で共有する。複数の mp3 を別々のスレッドで同時に展開し始めると、
+            // 作りかけの表を読むことがあるので、先に全部作っておく。中身の無い入れ物からは何も読まれず、表だけができる
+            var empty = new NLayer.Decoder.BitReservoir();
+            for (int table = 0; table < 32; table++)
+                Mp3Huffman.Decode(empty, table, out _, out _);
+            for (int table = 32; table < 34; table++)
+                Mp3Huffman.Decode(empty, table, out _, out _, out _, out _);
+        }
 
         public static bool IsAudio(string path) =>
             Array.IndexOf(Extensions, Path.GetExtension(path).ToLowerInvariant()) >= 0;

@@ -26,7 +26,7 @@ namespace LoMScenarioAddon
         {
             foreach (var pair in ScenarioAudio.ListFiles(scenarioDir, "voices"))
             {
-                var file = new SoundFile { Path = pair.Value, EventName = "Sound_LSA_voice_" + pair.Key, Bus = "SFX" };
+                var file = new SoundFile { Path = pair.Value, EventName = "Voice_LSA_" + pair.Key, Bus = "SFX" };
                 file.Loaded = () => Play(file);
                 _files.Add(pair.Key, file);
             }
@@ -46,9 +46,8 @@ namespace LoMScenarioAddon
         /// <summary>台詞を出す直前。前の声を止め、この台詞の声があれば鳴らす。</summary>
         internal static void OnLine(string key)
         {
-            Stop();
             string name = _next ?? key;
-            _next = null;
+            Stop();
             if (name == null || Time.timeScale >= SkipTimeScale || !_files.TryGetValue(name, out var file))
                 return;
             _current = file;
@@ -63,12 +62,14 @@ namespace LoMScenarioAddon
                 _playing = AkSoundEngine.PostEvent(file.EventName, SoundManager.Instance.gameObject);
         }
 
+        /// <summary>声を止め、次の台詞の指定も忘れる。場面が変わったときにも呼ぶ。</summary>
         internal static void Stop()
         {
             if (_playing != 0)
                 AkSoundEngine.StopPlayingID(_playing, FadeMs);
             _playing = 0;
             _current = null;
+            _next = null;
         }
 
         /// <summary>毎フレーム呼ぶ。鳴らしている声を手放されないようにする。</summary>

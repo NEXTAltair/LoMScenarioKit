@@ -13,7 +13,10 @@ namespace LoMScenarioAddon
     internal sealed class SoundFile
     {
         public string Path;
-        /// <summary>鳴らすときに Wwise へ投げるイベント名。SoundBank の中でもこの名前を使うので、音ごとに変える。</summary>
+        /// <summary>
+        /// 鳴らすときに Wwise へ投げるイベント名。SoundBank の中でもこの名前を使うので、音ごとに変える。
+        /// ファイル名は置き場所が違えば重なるので、先頭 (Music_LSA_・Voice_LSA_ など) を置き場所ごとに分ける。
+        /// </summary>
         public string EventName;
         public string Bus;
         public bool Loop;
@@ -36,7 +39,8 @@ namespace LoMScenarioAddon
     /// </summary>
     internal static class SoundLoader
     {
-        private const long KeepBytes = 128L << 20;
+        // 定数にしていないのは、テストで小さくするため
+        internal static long KeepBytes = 128L << 20;
         // 鳴り終わりのフェードの間に手放さないための余裕
         private const float KeepSeconds = 3f;
 
@@ -46,11 +50,14 @@ namespace LoMScenarioAddon
             public Task<byte[]> Work; // 読み込みが済めば null
             public uint BankId;
             public int Size;
-            public float LastUsed;
+            public double LastUsed; // _clock の値
         }
 
         private static readonly Dictionary<string, Slot> _slots = new Dictionary<string, Slot>();
         private static readonly HashSet<string> _failed = new HashSet<string>();
+        // 使っていない時間を測る時計。場面の読み込みや別の窓への切り替えでコマが進まない間は、
+        // 鳴らしている音も Use を呼べないので、1 コマ分しか進めない
+        private static double _clock;
 
         /// <summary>
         /// この音を使う (これから使う) ことを知らせる。鳴らしている間は毎フレーム呼ぶ。
@@ -64,16 +71,19 @@ namespace LoMScenarioAddon
                     return false;
                 _slots[file.EventName] = slot = new Slot { File = file, Work = Task.Run(() => Build(file)) };
             }
-            slot.LastUsed = Time.unscaledTime;
+            slot.LastUsed = _clock;
             return slot.Work == null;
         }
 
         /// <summary>読み込めない音か (待っても鳴らない)。</summary>
         internal static bool HasFailed(SoundFile file) => _failed.Contains(file.EventName);
 
-        /// <summary>毎フレーム呼ぶ。裏で用意できた SoundBank を 1 つ読み込む。</summary>
+        /// <summary>毎フレーム呼ぶ。裏で用意できた SoundBank を 1 つ読み込み、使わなくなったものを手放す。</summary>
         internal static void Tick()
         {
+            if (_slots.Count == 0 || !AkSoundEngine.IsInitialized())
+                return;
+            _clock += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             Slot ready = null;
             foreach (var slot in _slots.Values)
             {
@@ -83,8 +93,9 @@ namespace LoMScenarioAddon
                     break;
                 }
             }
-            if (ready != null && AkSoundEngine.IsInitialized())
+            if (ready != null)
                 Load(ready);
+            FreeUnused();
         }
 
         private static byte[] Build(SoundFile file)
@@ -108,9 +119,8 @@ namespace LoMScenarioAddon
                 return;
             }
             slot.Size = work.Result.Length;
-            slot.LastUsed = Time.unscaledTime;
+            slot.LastUsed = _clock;
             Plugin.Log.LogDebug($"audio: {name} loaded ({slot.Size / 1024} KB)");
-            FreeUnused();
             slot.File.Loaded?.Invoke();
         }
 
@@ -128,7 +138,7 @@ namespace LoMScenarioAddon
                     if (oldest == null || slot.LastUsed < oldest.LastUsed)
                         oldest = slot;
                 }
-                if (total <= KeepBytes || Time.unscaledTime - oldest.LastUsed < KeepSeconds)
+                if (total <= KeepBytes || _clock - oldest.LastUsed < KeepSeconds)
                     return;
                 // LoadBankMemoryCopy で読み込んだものは、番地の代わりに 0 を渡す決まり
                 AkSoundEngine.UnloadBank(oldest.BankId, IntPtr.Zero);
