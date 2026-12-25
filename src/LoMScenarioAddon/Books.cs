@@ -24,63 +24,84 @@ namespace LoMScenarioAddon
             var db = Resources.FindObjectsOfTypeAll<ItemDatabase>().FirstOrDefault();
             if (db == null || db.Books == null || player == null || Plugin.Manifest == null)
                 return;
+            // 修練の条件には、後ろに書いた秘笈も使える。全部を一覧に足してからレベルを組み立て、組み立てられなかったものは最後に外す
+            var added = new List<BookDef>();
             foreach (var def in Plugin.Manifest.Books)
+                if (Try(def, () => Add(db, def)))
+                    added.Add(def);
+            var failed = new List<Book>();
+            foreach (var def in added)
             {
-                try
-                {
-                    RegisterOne(db, def, player);
-                }
-                catch (System.Exception ex)
-                {
-                    Plugin.Log.LogError($"book '{def.Id}' failed: {ex}");
-                }
+                var book = (Book)db.Books.Get(def.Id);
+                if (!Try(def, () => Build(book, def, player)))
+                    failed.Add(book);
+            }
+            foreach (var book in failed)
+                db.Books.List.Remove(book);
+        }
+
+        /// <summary>1冊の失敗で、ほかの秘笈の登録を止めない。</summary>
+        private static bool Try(BookDef def, System.Func<bool> step)
+        {
+            try
+            {
+                return step();
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogError($"book '{def.Id}' failed: {ex}");
+                return false;
             }
         }
 
-        private static void RegisterOne(ItemDatabase db, BookDef def, PlayerStatManagerData player)
+        private static bool Add(ItemDatabase db, BookDef def)
         {
+            if (db.Books.Get(def.Id) != null)
+                return false;
+            var baseBook = db.Books.Get(def.Base) as Book;
+            if (baseBook == null)
             {
-                if (db.Books.Get(def.Id) != null)
-                    return;
-                var baseBook = db.Books.Get(def.Base) as Book;
-                if (baseBook == null)
-                {
-                    Plugin.Log.LogError($"book '{def.Id}': base book '{def.Base}' not found");
-                    return;
-                }
-                var errors = new List<string>();
-                var levels = def.Levels.Select((lv, i) => BuildLevel(def, i, lv, player, errors)).ToArray();
-                if (errors.Count > 0)
-                {
-                    foreach (var e in errors)
-                        Plugin.Log.LogError(e);
-                    Plugin.Log.LogError($"book '{def.Id}' is disabled");
-                    return;
-                }
-
-                var book = Object.Instantiate(baseBook);
-                book.name = "Book_" + def.Id;
-                book.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                CharacterRegistry.SetField(book, "_devNote", "LoMScenarioAddon");
-                CharacterRegistry.SetField(book, "_id", def.Id);
-                var image = Plugin.Content.GetBookImage(def.Id);
-                if (image != null)
-                    CharacterRegistry.SetField(book, "_image", image);
-                CharacterRegistry.SetField(book, "_currentCount", 0);
-                CharacterRegistry.SetField(book, "_currentMartialLevel", 0);
-                CharacterRegistry.SetField(book, "_currentLevelPoint", 0);
-                CharacterRegistry.SetField(book, "_martialLevelData", levels);
-                // 複製元に結び付いたもの (能力値加成、入手時の任務処理、分冊) は持ち込まない
-                CharacterRegistry.SetField(book, "_relationStatConvert", new BookLevelStatConvertData[0]);
-                CharacterRegistry.SetField(book, "_applyMissionStat", new PlayerMissionStat[0]);
-                CharacterRegistry.SetField(book, "_partId", new string[0]);
-                CharacterRegistry.SetField(book, "_completeId", string.Empty);
-                if (def.Tier.HasValue)
-                    CharacterRegistry.SetField(book, "_martialLevel", def.Tier.Value);
-                db.Books.List.Add(book);
-                AddBonus(def, book, levels, player);
-                Plugin.Log.LogInfo($"book '{def.Id}' registered from {def.Base} ({book.MartialType}, levels={levels.Length}, image={image != null})");
+                Plugin.Log.LogError($"book '{def.Id}': base book '{def.Base}' not found");
+                return false;
             }
+            var book = Object.Instantiate(baseBook);
+            book.name = "Book_" + def.Id;
+            book.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            CharacterRegistry.SetField(book, "_devNote", "LoMScenarioAddon");
+            CharacterRegistry.SetField(book, "_id", def.Id);
+            db.Books.List.Add(book);
+            return true;
+        }
+
+        private static bool Build(Book book, BookDef def, PlayerStatManagerData player)
+        {
+            var errors = new List<string>();
+            var levels = def.Levels.Select((lv, i) => BuildLevel(def, i, lv, player, errors)).ToArray();
+            if (errors.Count > 0)
+            {
+                foreach (var e in errors)
+                    Plugin.Log.LogError(e);
+                Plugin.Log.LogError($"book '{def.Id}' is disabled");
+                return false;
+            }
+
+            var image = Plugin.Content.GetBookImage(def.Id);
+            if (image != null)
+                CharacterRegistry.SetField(book, "_image", image);
+            CharacterRegistry.SetField(book, "_currentCount", 0);
+            CharacterRegistry.SetField(book, "_currentMartialLevel", 0);
+            CharacterRegistry.SetField(book, "_currentLevelPoint", 0);
+            CharacterRegistry.SetField(book, "_martialLevelData", levels);
+            // 複製元に結び付いたもの (能力値加成、入手時の任務処理、分冊) は持ち込まない
+            CharacterRegistry.SetField(book, "_relationStatConvert", new BookLevelStatConvertData[0]);
+            CharacterRegistry.SetField(book, "_applyMissionStat", new PlayerMissionStat[0]);
+            CharacterRegistry.SetField(book, "_partId", new string[0]);
+            CharacterRegistry.SetField(book, "_completeId", string.Empty);
+            if (def.Tier.HasValue)
+                CharacterRegistry.SetField(book, "_martialLevel", def.Tier.Value);
+            AddBonus(def, book, levels, player);
+            Plugin.Log.LogInfo($"book '{def.Id}' registered from {def.Base} ({book.MartialType}, levels={levels.Length}, image={image != null})");
+            return true;
         }
 
         // 秘笈の画面の「能力値加成」欄の行数 (本編の画面の枠)

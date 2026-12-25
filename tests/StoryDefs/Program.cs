@@ -106,6 +106,8 @@ internal static class Program
         var jump = ScriptInsertion.From(new PatchDef { Id = "j", At = "log(\"end", Story = "lsa_x", When = new Dictionary<string, object>() }, null);
         Check(Run(Official, new[] { jump }) == "start|same|same|?lsa_patch_j|next lsa_x|init", "story patch leaves the official script");
         Check(Run(Official, new[] { jump }, condition: false) == "start|same|same|?lsa_patch_j|end 1", "story patch is skipped when its condition fails");
+        var replacedByStory = ScriptInsertion.From(new PatchDef { Id = "r", At = "log(\"start\")", Where = PatchPlace.Replace, Story = "lsa_x" }, null);
+        Check(Run(Official, new[] { replacedByStory }) == "next lsa_x|init", "story patch can replace a line without a condition");
     }
 
     private static void CheckIncludes()

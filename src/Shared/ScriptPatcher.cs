@@ -22,8 +22,8 @@ namespace LoMScenarioAddon.Shared
         /// <summary>null でなければ、Code の実行前にこのフラグを 1 にする。</summary>
         public string OnceFlag;
 
-        /// <summary>自作シナリオへ移る Lua。公式シナリオの「次のシナリオへ」と同じ書き方。</summary>
-        public static string JumpTo(string story) => $"luamanager.SetNextScript(\"{story}\")\nluamanager.Init()\nreturn";
+        /// <summary>自作シナリオへ移る Lua。公式シナリオの「次のシナリオへ」と同じ書き方だが、後ろに行が続いてもよいように return を囲む。</summary>
+        public static string JumpTo(string story) => $"luamanager.SetNextScript(\"{story}\")\nluamanager.Init()\ndo return end";
 
         public static ScriptInsertion From(PatchDef def, string code) => new ScriptInsertion
         {

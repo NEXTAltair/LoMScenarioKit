@@ -23,7 +23,7 @@ function lsa.dice(name, options)
 	local labels, sides = lsa._dice(name, options)
 	if labels == nil then return 1 end
 	setmenudialog(menudialogs.Dice)
-	local first = math.random(sides)
+	local first = math.random(0, sides)
 	dicemenudialog.SetRandom(sides, first)
 	local result = checkpointmanager.Dice(name, first)
 	dicemenudialog.Setup(result.ResultCount, result.Result, result.Header, result.Additions)
