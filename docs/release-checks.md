@@ -15,7 +15,7 @@
 
 - 確認に使ったゲームは Steam Build ID `27412509`、LOMAssistant は 3.10.0。
 - 追加した項目は `patches`・`switches`・`dice`・`items`・`missions`・`achievements`、条件の値、秘笈の `requires`、Lua の `lsa`、`--@include`、公式データの書き出し。
-- ゲームを起動せずに確認したこと: Release ビルドは警告0・エラー0。サンプルの検査はエラー0・警告0で、公式シナリオ `food_menu_001` の本文に実際に差し込んだ結果も Lua として正しい。`tests/StoryDefs` は64項目、`tests/GameMembers` は本編のフィールドとメソッド184件の照合が成功。既存のテストも成功した。
+- ゲームを起動せずに確認したこと: Release ビルドは警告0・エラー0。サンプルの検査はエラー0・警告0で、公式シナリオ `food_menu_001` の本文に実際に差し込んだ結果も Lua として正しい。`tests/StoryDefs` と、本編のフィールドとメソッドを照合する `tests/GameMembers` が成功。既存のテストも成功した。
 - `tests/AssistantCompatibility` で、割り込む先が LOMAssistant と重なっていないことを確認した。
 - 実ゲームでは、追加した項目のどれもまだ動かしていない。画面の表示・セーブとロード・公式データの書き出しは未確認。
 

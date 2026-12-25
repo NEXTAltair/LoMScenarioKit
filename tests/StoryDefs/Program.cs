@@ -134,6 +134,32 @@ internal static class Program
         Check(StoryPatches.TryGetPatchedScript("official", out code) && Said(code) == "やあ。|元気？|またね。", "an official script is patched");
         Check(code.Contains("say(\"やあ。\")") && !code.Contains("元気？"), "only the inserted lines of an official script are keyed");
         Check(!StoryPatches.TryGetPatchedScript("other", out _), "a script without patches is left to the game");
+
+        // if の行と end の行を別々に差し替える組は、片方だけでは構文エラーになる
+        CheckRecovery("alone", "二つ目|四つ目");
+        CheckRecovery("with a broken insertion", "二つ目|四つ目", ("broken", "三つ目", "before", "say("));
+        CheckRecovery("with a broken replacement", "二つ目|四つ目", ("broken", "四つ目", "replace", "say("));
+        CheckRecovery("with two broken replacements", "二つ目|四つ目", ("broken1", "二つ目", "replace", "say("), ("broken2", "四つ目", "replace", "if"));
+        CheckRecovery("with a broken and a correct replacement", "二つ目|よっつめ",
+            ("broken", "三つ目", "after", "end"), ("last", "四つ目", "replace", "say(\"よっつめ\")"));
+    }
+
+    /// <summary>1 行目と 3 行目を if true then と end に差し替える組が、壊れた差し込みと一緒でも残ること。</summary>
+    private static void CheckRecovery(string name, string expected, params (string Id, string At, string Where, string Code)[] others)
+    {
+        var patches = new[] { ("open", "一つ目", "replace", "if true then"), ("close", "三つ目", "replace", "end") }.Concat(others).ToList();
+        Plugin.Manifest = Load($"{{ \"id\": \"x\", \"patches\": [{string.Join(", ", patches.Select(p =>
+            $"{{ \"id\": \"{p.Item1}\", \"script\": \"pair\", \"at\": \"{p.Item2}\", \"where\": \"{p.Item3}\", \"code\": \"{p.Item1}\" }}"))}] }}", out _);
+        Plugin.Content = new ScenarioContent();
+        foreach (var p in patches)
+            Plugin.Content.PatchCodes[p.Item1] = p.Item4;
+        UnityEngine.Resources.Texts[StoryPatches.OfficialFolder + "/pair"] = "say(\"一つ目\")\nsay(\"二つ目\")\nsay(\"三つ目\")\nsay(\"四つ目\")";
+        Plugin.Log.Errors.Clear();
+        StoryPatches.TryGetPatchedScript("pair", out var code);
+        string said = Said(code);
+        var broken = others.Where(p => p.Id.StartsWith("broken", StringComparison.Ordinal)).Select(p => p.Id).ToList();
+        Check(said == expected && Plugin.Log.Errors.Count == broken.Count && broken.All(id => Plugin.Log.Errors.Any(e => e.Contains($"'{id}'"))),
+            $"replacements that need each other are kept {name}: {said} / {string.Join(" / ", Plugin.Log.Errors)}");
     }
 
     /// <summary>シナリオを流し、画面に出る台詞を返す。</summary>

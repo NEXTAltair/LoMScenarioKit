@@ -85,37 +85,48 @@ namespace LoMScenarioAddon
             string patched = ScriptPatcher.Apply(source, insertions, errors);
             foreach (var e in errors)
                 Plugin.Log.LogError($"{name}: {e}");
-            if (Compiles(patched, name, out _))
+            if (SyntaxError(patched, name) == null)
             {
                 Plugin.Log.LogInfo($"{name}: {insertions.Count - errors.Count} patch(es) applied");
                 return patched;
             }
 
-            // 構文エラーの本文を流すと画面が止まったままになるので、1つずつ足して原因の差し込みだけを外す
-            var good = new List<ScriptInsertion>();
-            foreach (var insertion in insertions)
-            {
-                good.Add(insertion);
-                if (Compiles(ScriptPatcher.Apply(source, good, new List<string>()), name, out var error))
-                    continue;
-                good.RemoveAt(good.Count - 1);
-                Plugin.Log.LogError($"{name}: {insertion.Name} is skipped, the script does not compile with it: {error}");
-            }
-            return ScriptPatcher.Apply(source, good, new List<string>());
+            // 構文エラーの本文を流すと画面が止まったままになるので、原因の差し込みだけを外す
+            var good = new HashSet<ScriptInsertion>();
+            string With(params ScriptInsertion[] more) =>
+                ScriptPatcher.Apply(source, insertions.Where(i => good.Contains(i) || more.Contains(i)), new List<string>());
+            bool Fits(params ScriptInsertion[] more) => SyntaxError(With(more), name) == null;
+
+            // 条件の無い置き換えには、if の行と end の行を別々に差し替えるように、そろって初めて正しくなる組がある。
+            // 1つずつでは通らないものは、まとめて入れてみて、だめなら1つか2つ外してみる
+            var open = insertions.Where(i => i.Where == PatchPlace.Replace && i.Condition == null).ToList();
+            foreach (var insertion in open)
+                if (Fits(insertion))
+                    good.Add(insertion);
+            var rest = open.Where(i => !good.Contains(i)).ToList();
+            var choices = new ScriptInsertion[] { null }.Concat(rest).ToList();
+            good.UnionWith((from a in choices from b in choices select rest.Where(i => i != a && i != b).ToArray()).FirstOrDefault(Fits) ?? new ScriptInsertion[0]);
+
+            // それ以外はそれだけで閉じた Lua になるので、1つずつ確かめればよい
+            foreach (var insertion in insertions.Except(open))
+                if (Fits(insertion))
+                    good.Add(insertion);
+            foreach (var insertion in insertions.Where(i => !good.Contains(i)))
+                Plugin.Log.LogError($"{name}: {insertion.Name} is skipped, the script does not compile with it: {SyntaxError(With(insertion), name)}");
+            return With();
         }
 
-        private static bool Compiles(string code, string name, out string error)
+        /// <summary>構文エラーの内容。無ければ null。</summary>
+        private static string SyntaxError(string code, string name)
         {
             try
             {
                 new Script(CoreModules.None).LoadString(code, null, name);
-                error = null;
-                return true;
+                return null;
             }
             catch (InterpreterException ex)
             {
-                error = ex.DecoratedMessage;
-                return false;
+                return ex.DecoratedMessage;
             }
         }
 
