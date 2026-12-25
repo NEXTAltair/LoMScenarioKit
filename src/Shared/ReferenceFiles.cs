@@ -9,6 +9,8 @@ namespace LoMScenarioAddon.Shared
     {
         /// <summary>公式の名前の一覧。1行に「種類,ID,名前,開発者の覚え書き」。</summary>
         public const string NamesFile = "names.csv";
+        /// <summary>決闘の画面にしか無い公式の名前の一覧。書き方は NamesFile と同じ。</summary>
+        public const string DuelNamesFile = "names_duel.csv";
         /// <summary>公式シナリオの本文 (&lt;名前&gt;.lua) を入れるフォルダ。</summary>
         public const string StoryFolder = "story";
 

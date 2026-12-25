@@ -3,8 +3,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
+using UnityEngine;
 
 namespace LoMScenarioAddon
 {
@@ -32,6 +35,45 @@ namespace LoMScenarioAddon
                 {
                     errors.Add($"{where}.{pair.Key}: {ex.Message}");
                 }
+            }
+        }
+
+        /// <summary>Apply で書き換えられる項目と今の値を、scenario.json の set と同じ書き方で並べる。</summary>
+        internal static string Describe(object target)
+        {
+            var parts = new List<string>();
+            for (var type = target.GetType(); type != null && type != typeof(ScriptableObject) && type != typeof(object); type = type.BaseType)
+            {
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    string text = field.IsPublic || field.IsDefined(typeof(SerializeField), false) ? Json(field.GetValue(target)) : null;
+                    if (text != null)
+                        parts.Add($"\"{field.Name}\": {text}");
+                }
+            }
+            return "{ " + string.Join(", ", parts.ToArray()) + " }";
+        }
+
+        /// <summary>書き換えられない値 (本編の画像・部品への参照) は null。</summary>
+        private static string Json(object value)
+        {
+            switch (value)
+            {
+                case null:
+                case UnityEngine.Object _:
+                    return null;
+                case bool b:
+                    return b ? "true" : "false";
+                case string _:
+                case Enum _:
+                    return "\"" + value.ToString().Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+                case IFormattable number:
+                    return number.ToString(null, CultureInfo.InvariantCulture);
+                case IList list:
+                    var items = list.Cast<object>().Select(Json).ToArray();
+                    return items.Contains(null) ? null : "[" + string.Join(", ", items) + "]";
+                default:
+                    return value.GetType().IsDefined(typeof(SerializableAttribute), false) ? Describe(value) : null;
             }
         }
 

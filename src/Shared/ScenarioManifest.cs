@@ -162,14 +162,14 @@ namespace LoMScenarioAddon.Shared
     }
 
     /// <summary>
-    /// 決闘 (1対1)。本編の決闘設定を複製し、敵を Character の見た目・名前・台詞に差し替える。
+    /// 決闘 (1対1)。本編の決闘設定を複製し、敵を Character の見た目・名前・台詞に差し替える。Character を省くと公式の敵のまま出す。
     /// Lua: luamanager.SetCurrentStoryScript("戻り先") → luamanager.ChangeScene("Combat", Id, "Story")。
     /// 勝てばフラグ WonFlag = 1、負ければ 0。
     /// </summary>
     internal sealed class DuelDef
     {
         public string Id;
-        /// <summary>敵として出す追加キャラの ID。</summary>
+        /// <summary>敵として出す追加キャラの ID。null なら公式の敵 (Enemy、無ければ Template の敵) をそのままの見た目で出す。</summary>
         public string Character;
         /// <summary>複製元の本編の決闘キー (CL_ を除いた名前、例: 3001_01)。省略すると三師兄との手合わせ。能力値・技・背景・曲はここから借りる。</summary>
         public string Template;
@@ -187,6 +187,11 @@ namespace LoMScenarioAddon.Shared
         public readonly Dictionary<string, List<string>> Talk = new Dictionary<string, List<string>>();
         /// <summary>敵の技構成 (天賦 ID とレベル)。書けば借りた敵の技構成を置き換える。本編の天賦も追加の天賦も使える。</summary>
         public readonly List<TalentLevel> Talents = new List<TalentLevel>();
+        /// <summary>背景 (自前の backgrounds/&lt;名前&gt;.png、または本編の決闘の背景の名前)。省略すると Template の背景。</summary>
+        public string Background;
+        /// <summary>Template の決闘が持つイベント (台詞・増援など) も残す。</summary>
+        public bool KeepEvents;
+        public readonly List<DuelEventDef> Events = new List<DuelEventDef>();
 
         public string WonFlag => Id + "_won";
         public string LevelName => "CL_" + Id;
@@ -397,6 +402,8 @@ namespace LoMScenarioAddon.Shared
                     Template = GetString(obj, "template"),
                     Music = GetString(obj, "music"),
                     Enemy = GetString(obj, "enemy"),
+                    Background = GetString(obj, "background"),
+                    KeepEvents = GetBool(obj, "keep_events", false),
                 };
                 foreach (var (key, target) in new[] { ("rates", duel.Rates), ("stats", duel.Stats) })
                 {
@@ -413,9 +420,9 @@ namespace LoMScenarioAddon.Shared
                 }
                 if (obj.TryGetValue("health", out var hp) && hp is double hpd)
                     duel.Health = (int)Math.Round(hpd);
-                if (string.IsNullOrEmpty(duel.Character) || !manifest.Characters.Any(c => c.Id == duel.Character))
+                if (duel.Character != null ? !manifest.Characters.Any(c => c.Id == duel.Character) : duel.Template == null && duel.Enemy == null)
                 {
-                    warnings.Add($"duel '{id}': 'character' must be one of this scenario's characters, skipped");
+                    warnings.Add($"duel '{id}': 'character' must be one of this scenario's characters (omit it and set 'template' or 'enemy' to fight an official enemy), skipped");
                     continue;
                 }
                 foreach (var t in GetList(obj, "talents"))
@@ -433,6 +440,7 @@ namespace LoMScenarioAddon.Shared
                             duel.Talk[pair.Key] = lines.OfType<string>().ToList();
                     }
                 }
+                LoadDuelEvents(obj, duel, warnings);
                 manifest.Duels.Add(duel);
             }
 

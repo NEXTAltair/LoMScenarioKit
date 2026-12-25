@@ -238,7 +238,7 @@ scenario/
 
 ### duels (決闘)
 
-1対1の決闘に追加キャラを敵として出す。決闘の場面を読み込んだ直後に本編の決闘設定 (`CombatLevel`) と敵 (`CombatStat`) を複製し、`CL_<id>` として一覧に足す。敵の部品 (全キャラ共通)・技・音は借り物で、見た目は4枚の絵と立ち絵・顔を差し替える。複製元のキャラ固有の決闘イベント・台詞イベント・死亡エンディング・勝敗フラグは持ち込まない。
+1対1の決闘を足す。敵は、追加キャラか公式の敵。決闘の場面を読み込んだ直後に本編の決闘設定 (`CombatLevel`) と敵 (`CombatStat`) を複製し、`CL_<id>` として一覧に足す。敵の部品 (全キャラ共通)・技・音は借り物で、追加キャラなら4枚の絵と立ち絵・顔を差し替える。複製元のキャラ固有の台詞イベント・死亡エンディング・勝敗フラグは持ち込まない。決闘イベントも、`keep_events` を書かなければ持ち込まない。
 
 ```json
 "duels": [
@@ -250,27 +250,85 @@ scenario/
     "rates": { "attack": 0.5, "talk": 0.2, "block": 0.4 },
     "stats": { "Dexterity": 70 },
     "talk": { "normal": ["腕試しといこうか。"], "good": ["やるじゃないか！"], "bad": ["おいおい、その程度か？"], "attacked": ["っ……効いたぜ。"] }
-  }
+  },
+  { "id": "lsa_test_third", "template": "3001_01", "background": "lsa_camp", "health": 400 }
 ]
 ```
 
 | 項目 | 意味 |
 |---|---|
 | `id` | 決闘キー。Lua: `luamanager.SetCurrentStoryScript("戻り先")` → `luamanager.ChangeScene("Combat", "<id>", "Story")` |
-| `character` | 敵として出す追加キャラ (このシナリオの characters のどれか) |
-| `template` | 背景・曲・部品を借りる本編の決闘 (`CL_` を除いたキー)。省略すると三師兄との手合わせ (`3001_01`)。開発用の `0000` 系は使わない |
+| `character` | 敵として出す追加キャラ (このシナリオの characters のどれか)。省略すると、公式の敵がそのままの見た目・名前・台詞で出る。省略するときは `template` か `enemy` を書く |
+| `template` | 背景・曲・部品を借りる本編の決闘 (`CL_` を除いたキー)。省略すると三師兄との手合わせ (`3001_01`)。`character` も省略したときは、`enemy` が出る本編の決闘。開発用の `0000` 系は使わない |
 | `enemy` | 能力値・行動の重み・絶招・才能を借りる本編の敵 (例: `Enemy_南宮淺_001`)。省略すると `template` の敵 |
+| `background` | 背景。`backgrounds/<名前>.png` の名前か、本編の決闘の背景の名前 (例: `back_combat_forest_day`)。省略すると `template` の背景 |
 | `music` | 決闘の曲。本編の曲名 (例: `戰鬥_001`) か自前の `music/<名前>.wav` の名前。省略すると `template` の曲 |
 | `health` | 体力。本編の敵は 100〜1000 程度 (三師兄の手合わせ 600、大師兄 850〜1000) |
 | `rates` | 行動の重み (`attack` 攻撃 / `talk` 口撃 / `block` 防御 / `weapon` 暗器 / `ultimate` 絶招)。毎ターン、使える行動の中から重みで抽選する。本編の既定は口撃 0.9、攻撃・暗器・絶招 0.25、防御 0.5 |
 | `stats` | 能力値の上書き (`CombatStat` の数値項目名: `Strength` `Stamina` `Dexterity` `Talking` `Defence` `Disposition` (行動の消費・気力回復) `Training` (怒りやすさ) など) |
-| `talk` | 決闘中の台詞 (`normal` / `good` 善悪値が50より大きいときの追加候補 / `bad` 50より小さいときの追加候補 / `attacked` 口撃を受けた際の反応)。本文を直接書く |
+| `talk` | 決闘中の台詞 (`normal` / `good` 善悪値が50より大きいときの追加候補 / `bad` 50より小さいときの追加候補 / `attacked` 口撃を受けた際の反応)。本文を直接書く。公式の敵では、書いた種類の台詞だけが置き換わる |
+| `events` | 決闘の途中で起きること。[下に説明](#決闘の途中のイベント-duels-の-events) |
+| `keep_events` | true にすると、`template` の決闘にあるイベント (台詞・増援など) も残す。既定 false |
 
-- 勝敗はフラグ `<id>_won` (勝ち 1 / 負け 0)。戻り先で `luamanager.GetFlagData("<id>_won") == "1"` などで分岐する。
+- 勝敗はフラグ `<id>_won` (勝ち 1 / 負け 0)。戻り先で `luamanager.GetFlagData("<id>_won") == "1"` などで分岐する。本編の決闘が使うフラグ `C00000` にも同じ値が入るので、本編のシナリオに戻しても勝敗で分かれる。
 - 絵は `characters/<キャラID>/combat/normal.png` `attack.png` `hurt.png` `defence.png` (左向き)。無ければ normal → 立ち絵 (`avatar.png`) で代用。縮尺と基準点は複製元の絵に自動で合わせる。
 - 名前・肩書きは `CombatCharacter/Name|Title/<キャラID>`、無ければ社交パネルの名前・肩書き。
 - 決闘の開始時に本編がオートセーブする。アドオンを外した状態でそのオートセーブを読むと、決闘設定が見つからず止まる恐れがある。
-- 本編の決闘の一覧 (キー・相手・体力) は `~/.cache/lom-mod-refs/combat_levels.tsv` (手元のゲームから書き出したもの。配布しない)。
+- 本編の決闘・敵・背景・効果の名前は、[公式データの書き出し](#公式データの書き出し-exportreference) で調べられる。
+
+#### 決闘の途中のイベント (duels の events)
+
+決闘の途中で、台詞を挟む、効果を付ける、体力を増減する、決闘を終わらせる、といったことができる。いつ起きるかを `at` と `when` で決め、することを `do` に並べる。
+
+```json
+"events": [
+  {
+    "at": "result",
+    "when": { "items": [ { "left": { "health": "enemy" }, "op": "<=", "right": 50 } ] },
+    "do": [
+      { "say": "enemy", "text": "守りはやめだ。ここからは攻めるぞ。" },
+      { "effect": "lsa_eff_guard", "to": "enemy", "remove": true },
+      { "stamina": "enemy", "percent": 50 }
+    ]
+  }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `at` | 起きる時点。`start` 決闘の開始 / `round` ターンの開始 (気力が回復したあと) / `action` 両者の行動が決まり、結果が出る前 / `result` 行動の結果が出たあと。どちらかが倒れたターンの `result` は起きない |
+| `when` | 条件 (場所イベントの `when` と同じ書き方)。省略すると無条件。下の表の値も使える。本編の条件 (`{ "condition": "本編の条件名" }`) は会話の画面でしか読めないので、ここでは使えない |
+| `once` | 既定 true。1回の決闘で一度だけ起きる。false にすると、条件が成り立つたびに起きる |
+| `do` | すること。上から順に行う |
+
+決闘のイベントの `when` でだけ使える値:
+
+| 書き方 | 意味 |
+|---|---|
+| `{ "round": "now" }` | 今のターン数 (1 から数える) |
+| `{ "health": "enemy" }` | 残りの体力の割合 (0〜100)。主人公なら `"player"`。下の4つも同じ |
+| `{ "health_value": "enemy" }` / `{ "stamina": "enemy" }` / `{ "poison": "enemy" }` / `{ "paralysis": "enemy" }` | 体力 / 気力 / 毒 / 麻痺の今の値 |
+| `{ "enemy_effect": "効果キー" }` / `{ "player_effect": "効果キー" }` | 付いているその効果の数 (無ければ 0) |
+| `{ "enemy_action": "attack" }` / `{ "player_action": "attack" }` | このターンにその行動をすれば 1、しないか失敗すれば 0。行動は `talk` 口撃 / `attack` 攻撃 / `weapon` 暗器 / `block` 防御 / `ultimate` 絶招。`at` が `action` か `result` のときだけ使える |
+| `{ "enemy_hit": "attack" }` / `{ "player_hit": "attack" }` | このターンにその行動が相手に当たれば 1。`block` は書けない。`at` が `result` のときだけ使える |
+
+`do` に書けること:
+
+| 書き方 | すること |
+|---|---|
+| `{ "say": "enemy", "text": "本文" }` | 台詞を出す。話し手は `enemy` 敵 / `player` 主人公 / `narrator` 地の文 / 決闘をしていないキャラの ID。`"think": true` を足すと心の声になる。決闘をしていないキャラは主人公の側に出る。`"side": "enemy"` を足すと敵の側に出る。言語ごとに本文を変えるなら、`text` の代わりに `"key": "<キー>"` と書き、`text.<言語>.csv` の `CombatTalking/<キー>` に本文を置く |
+| `{ "effect": "効果キー", "to": "enemy" }` | 効果を付ける (本編の効果、または `effects` で足したもの)。`"remove": true` を足すと外す |
+| `{ "health": "enemy", "add": -50 }` | 体力を増減する。`add` の代わりに `"percent": -20` と書くと、最大値に対する割合。`stamina` 気力・`poison` 毒・`paralysis` 麻痺も同じ書き方。体力が 0 になった側は倒れる |
+| `{ "flag": "lsa_route", "set": 1 }` | フラグに値を入れる。`set` の代わりに `add` と書くと、今の値に足す |
+| `{ "force": "enemy", "action": "attack" }` | このあとの行動を1つに固定する。`action` は上の表の行動のほか、`attack_or_weapon` 攻撃か暗器 / `none` 固定をやめる。主人公を固定すると、ほかの行動を選べなくなる |
+| `{ "idle": 1 }` | 書いたターン数だけ、両者とも何もしない |
+| `{ "image": "lsa_pic_fire" }` | `pictures/<名前>.png` を重ねて出し、消えるまで待つ。`seconds` 出しておく秒数 (既定 2)、`fade` 現れるときと消えるときにかける秒数 (既定 0.5) |
+| `{ "sound": "lsa_chime" }` / `{ "music": "lsa_theme" }` | 効果音を鳴らす / 曲を切り替える。`sounds/`・`music/` の名前を書く。本編の音は、決闘の画面に読み込まれているものしか使えない |
+| `{ "story": "lsa_test_third_after" }` | 決闘のあとに戻るシナリオを変える |
+| `{ "wait": 1.5 }` | 書いた秒数だけ待つ |
+| `{ "end": "lose" }` | 決闘を終わらせる。`win` 主人公の勝ち / `lose` 負け |
+
+書き間違いのあるイベントは、そのイベントだけ無効になり、理由がログに出る。
 
 ### talents (天賦・技能)
 
@@ -314,7 +372,7 @@ scenario/
 
 | 項目 | 意味 |
 |---|---|
-| `key` | 効果キー。天賦の `effect` から使う。名前・説明は `CombatSkill/Name/<key>`・`CombatSkill/Desc/<key>` |
+| `key` | 効果キー。天賦の `effect` と、決闘のイベントで使う。名前・説明は `CombatSkill/Name/<key>`・`CombatSkill/Desc/<key>` |
 | `base` | 複製元の本編の効果キー (種類・アイコン・回合数などを引き継ぐ)。一覧は `~/.cache/lom-mod-refs/combat_effects.tsv` |
 | `set` | 効果そのものの値の上書き (例: `{ "_rounds": 3 }`。-1 で無制限) |
 | `units` | 部品の並び。省略すると `base` の部品のまま。`base` は本編の部品のアセット名 (一覧と引数は `combat_units.tsv`)、`set` はその部品の値の上書き |
@@ -555,6 +613,7 @@ say("うまい。")
 
 - `scenario.json` の読み取りと、定義から参照しているシナリオ (`story/*.lua`)・差し込む Lua (`patches/*.lua`)・共通の Lua (`lib/*.lua`) の有無
 - 条件の書き方 (`logic`・`op`・値の種類・日付)、条件が自分自身を参照していないか
+- 決闘のイベントで指定した絵・シナリオ・フラグ・効果・話し手の顔の絵の有無、`end` の後に書いた項目
 - Lua の構文 (ゲームと同じ MoonSharp で読む)
 - Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
 - サイコロ判定の範囲の抜け、決して出ない結果、Lua に書いた文の数
@@ -574,6 +633,8 @@ say("うまい。")
 1. ゲームを終了して、`BepInEx/config/lom.scenarioaddon.cfg` の `[Debug]` で `ExportReference = true` にする。
 2. ゲームを起動し、セーブを読んで会話の画面に入る。書き出しが終わると、設定は `false` に戻る。
 3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。
+
+決闘の設定は決闘の画面にしかないので、別の設定で書き出す。`ExportDuelReference = true` にして決闘を始めると、同じフォルダに `names_duel.csv` ができる。入るのは、本編の決闘 (`duel`)・敵 (`enemy`)・決闘に顔の絵があるキャラ (`duel_character`)・決闘の背景 (`duel_background`)・効果 (`effect`)・効果の部品 (`effect_unit`) の名前。効果の部品の覚え書きには、`set` で書き換えられる項目と今の値が入る。
 
 LoMScenarioTool は、ゲームのフォルダにある書き出しを自動で見つけて、検査に使う。差し込みの目印が公式シナリオにあるか、差し込んだ後の Lua の構文が正しいか、書いた ID が本編にあるかまで確かめる。見つからない公式の名前は警告になる。
 

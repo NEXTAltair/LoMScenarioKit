@@ -51,6 +51,7 @@ Special/Name/lsa_letter,客人の手紙
 Special/Desc/lsa_letter,"客人から届いた短い手紙。
 （LoMScenarioAddon の試作の貴重品）"
 DiceHeader/lsa_tea_brew,茶をいれる
+CombatTalking/lsa_test_spar_start,腕前を見せてもらおうか。
 Library/Title/lsa_ach_tea,茶のたしなみ
 Library/Desc/lsa_ach_tea,"客人に茶をいれて、うまいと言わせた。
 （LoMScenarioAddon の試作の風雲史）"

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 決闘のイベントの条件の判定と、行う順番・1 回だけ・途中のエラーの扱い。ゲームの DLL の型だけを使い、ゲーム (Unity) は起動しない -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/LoMScenarioAddon/DuelEvents.cs" Link="DuelEvents.cs" />
+    <Compile Include="../../src/Shared/*.cs" LinkBase="Shared" />
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mortal.Combat"><HintPath>$(ManagedDir)/Mortal.Combat.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mortal.Core"><HintPath>$(ManagedDir)/Mortal.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="OBB.Framework"><HintPath>$(ManagedDir)/OBB.Framework.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Target Name="CheckGameDirectory" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(ManagedDir)/Mortal.Combat.dll')" Text="-p:GameDir または LOM_GAME_DIR で、ゲームの場所を指定してください。" />
+  </Target>
+</Project>

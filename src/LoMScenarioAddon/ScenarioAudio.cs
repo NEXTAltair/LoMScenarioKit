@@ -179,14 +179,17 @@ namespace LoMScenarioAddon
             return data;
         }
 
-        /// <summary>決闘の曲などに使う MusicData を名前で探す (自前の曲 → 本編の曲の順)。</summary>
-        internal static MusicData FindMusic(string name)
+        /// <summary>決闘で使う曲・効果音を名前で探す (自前 → 本編の順)。本編のものは、決闘の画面に読み込まれているものだけ見つかる。</summary>
+        internal static MusicData FindMusic(string name) => Find<MusicData>(Music, name);
+
+        internal static SoundData FindSound(string name) => Find<SoundData>(Sounds, name);
+
+        private static TData Find<TData>(Kind kind, string name) where TData : ScriptableObject
         {
-            if (Music.Names.Contains(name) && _loaded)
-                return GetData<MusicData>(Music, name);
-            return Resources.FindObjectsOfTypeAll<MusicDataCollection>()
-                .SelectMany(c => c.List ?? new List<MusicData>())
-                .FirstOrDefault(m => m != null && m.name == name);
+            // 本編の一覧 (MusicDataCollection など) は会話の画面にしか無いので、読み込まれているデータそのものから探す
+            return kind.Names.Contains(name) && _loaded
+                ? GetData<TData>(kind, name)
+                : Resources.FindObjectsOfTypeAll<TData>().FirstOrDefault(d => d.name == name);
         }
     }
 }
