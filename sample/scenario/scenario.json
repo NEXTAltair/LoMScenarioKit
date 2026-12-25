@@ -8,7 +8,8 @@
   ],
   "flags": [
     { "id": "lsa_met", "default": 0 },
-    { "id": "lsa_route", "default": 0 }
+    { "id": "lsa_route", "default": 0 },
+    { "id": "lsa_test_draw", "default": 0 }
   ],
   "events": [
     {
@@ -60,7 +61,54 @@
         "good": ["やるじゃないか！"],
         "bad": ["おいおい、その程度か？"],
         "attacked": ["っ……効いたぜ。"]
-      }
+      },
+      "events": [
+        { "at": "start", "do": [ { "say": "enemy", "key": "lsa_test_spar_start" } ] },
+        {
+          "at": "result",
+          "when": { "items": [ { "left": { "health": "enemy" }, "op": "<=", "right": 50 } ] },
+          "do": [
+            { "sound": "lsa_chime" },
+            { "image": "lsa_pic_fire", "seconds": 1.5 },
+            { "say": "enemy", "text": "守りはやめだ。ここからは攻めるぞ。" },
+            { "effect": "lsa_eff_guard", "to": "enemy", "remove": true },
+            { "stamina": "enemy", "percent": 50 }
+          ]
+        },
+        {
+          "at": "round",
+          "when": { "items": [ { "left": { "health": "player" }, "op": "<=", "right": 30 } ] },
+          "do": [
+            { "say": "lsa_test2", "text": "肩の力を抜いて。まだ戦える。", "side": "player" },
+            { "effect": "lsa_eff_guard", "to": "player" },
+            { "health": "player", "add": 50 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lsa_test_third",
+      "template": "3001_01",
+      "background": "lsa_camp",
+      "health": 400,
+      "events": [
+        {
+          "at": "start",
+          "do": [
+            { "flag": "lsa_test_draw", "set": 0 },
+            { "say": "lsa_test", "text": "俺が見届けよう。五手で終わりだ。", "side": "enemy" }
+          ]
+        },
+        {
+          "at": "round",
+          "when": { "items": [ { "left": { "round": "now" }, "op": ">", "right": 5 } ] },
+          "do": [
+            { "say": "lsa_test", "text": "そこまで！", "side": "enemy" },
+            { "flag": "lsa_test_draw", "set": 1 },
+            { "end": "lose" }
+          ]
+        }
+      ]
     }
   ],
   "talents": [

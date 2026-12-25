@@ -26,6 +26,7 @@ internal static class Program
             CheckIncludes();
             CheckManifest();
             CheckDice();
+            CheckDuels();
             CheckValidator();
             CheckReference();
             Console.WriteLine($"Story definition checks passed: {_checks}");
@@ -316,6 +317,70 @@ internal static class Program
         Check(text.Contains("合計が 71〜79 の間 (9 通り) のときの範囲が results に無い"), "dice range gap:\n" + text);
         Check(text.Contains("lib/my_unused.lua") && !text.Contains("lib/my_lib.lua: どの"), "unused library");
         Check(text.Contains("テキスト 'Special/Title/my_item' が無い") && text.Contains("items/my_item.png: 見つからない"), "item texts and picture");
+    }
+
+    // ---- 決闘 ----
+
+    private static void CheckDuels()
+    {
+        var m = Load(@"{ ""characters"": [ { ""id"": ""my_a"" } ], ""duels"": [
+            { ""id"": ""my_own"", ""character"": ""my_a"", ""background"": ""camp"", ""keep_events"": true },
+            { ""id"": ""my_official"", ""enemy"": ""Enemy_1"" }, { ""id"": ""my_nobody"" }, { ""id"": ""my_typo"", ""character"": ""my_b"", ""enemy"": ""Enemy_1"" },
+            { ""id"": ""my_events"", ""template"": ""0001"", ""events"": [
+                { ""at"": ""start"", ""do"": [ { ""say"": ""enemy"", ""text"": ""x"" }, { ""image"": ""p"" }, { ""health"": ""player"", ""percent"": -10 }, { ""idle"": 2 } ] },
+                { ""at"": ""result"", ""once"": false, ""when"": { ""items"": [] }, ""do"": [ { ""effect"": ""E"", ""to"": ""enemy"", ""remove"": true }, { ""force"": ""enemy"", ""action"": ""none"" }, { ""end"": ""win"" } ] } ] } ] }", out var warnings);
+        Check(string.Join(",", m.Duels.Select(d => d.Id)) == "my_own,my_official,my_events" && warnings.Count == 2, "duels need a character or an official enemy: " + string.Join(" / ", warnings));
+        Check(m.Duels[0].Background == "camp" && m.Duels[0].KeepEvents && m.Duels[1].Character == null && !m.Duels[1].KeepEvents, "duel fields");
+        var start = m.Duels[2].Events[0];
+        Check(start.Once && start.When == null && start.Steps[1].Value == 2 && start.Steps[1].Fade == 0.5 && start.Steps[2].Mode == "percent" && start.Steps[2].Value == -10 && start.Steps[3].Value == 2, "event defaults and numbers");
+        var result = m.Duels[2].Events[1];
+        Check(!result.Once && result.When != null && result.Steps[0].Remove && result.Steps[0].Side == "enemy" && result.Steps[2].Target == "win", "event options");
+
+        var mistakes = new[]
+        {
+            @"{ ""at"": ""later"", ""do"": [ { ""wait"": 1 } ] }", @"{ ""at"": ""round"" }", @"{ ""at"": ""round"", ""when"": 1, ""do"": [ { ""wait"": 1 } ] }",
+        }.Concat(new[]
+        {
+            @"{ ""dance"": ""enemy"" }", @"{ ""say"": ""enemy"" }", @"{ ""say"": ""enemy"", ""text"": ""x"", ""key"": ""y"" }", @"{ ""say"": ""my_a"", ""text"": ""x"", ""side"": ""left"" }",
+            @"{ ""effect"": ""E"" }", @"{ ""health"": ""all"", ""add"": 1 }", @"{ ""health"": ""enemy"" }", @"{ ""health"": ""enemy"", ""add"": 1, ""percent"": 1 }", @"{ ""flag"": ""F"", ""set"": ""1"" }",
+            @"{ ""force"": ""enemy"", ""action"": ""run"" }", @"{ ""idle"": 0 }", @"{ ""image"": ""p"", ""seconds"": 0 }", @"{ ""end"": ""draw"" }", @"{ ""wait"": 1, ""text"": ""x"" }",
+        }.Select(step => $@"{{ ""at"": ""round"", ""do"": [ {{ ""wait"": 1 }}, {step} ] }}"));
+        foreach (var mistake in mistakes)
+        {
+            m = Load($@"{{ ""duels"": [ {{ ""id"": ""my_d"", ""template"": ""0001"", ""events"": [ {mistake}, {{ ""at"": ""start"", ""do"": [ {{ ""wait"": 1 }} ] }} ] }} ] }}", out warnings);
+            Check(m.Duels[0].Events.Count == 1 && warnings.Count == 1 && warnings[0].StartsWith("duel 'my_d': events[0]"), "only the wrong event is skipped: " + mistake + " " + string.Join(" / ", warnings));
+        }
+
+        string dir = Path.Combine(_root, "duel-reference");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ReferenceFiles.DuelNamesFile), "duel,0001,,\nenemy,Enemy_1,,\nduel_background,back_1,,\neffect,E1,,\neffect,L1_1,,\neffect_unit,U1,,\nduel_character,sir1,,\n");
+        var files = new Dictionary<string, string> { ["story/my_after.lua"] = "say(\"x\")", ["pictures/my_p.png"] = "", ["backgrounds/my_bg.png"] = "" };
+        const string valid = @"{ ""flags"": [ { ""id"": ""my_f"" } ], ""conditions"": { ""my_c"": { ""items"": [ { ""left"": { ""flag"": ""my_f"" }, ""op"": ""="", ""right"": 1 } ] } },
+            ""duels"": [ { ""id"": ""my_d"", ""template"": ""0001"", ""enemy"": ""Enemy_1"", ""background"": ""back_1"", ""events"": [
+                { ""at"": ""result"", ""when"": { ""items"": [ { ""left"": { ""enemy_hit"": ""attack"" }, ""op"": ""="", ""right"": 1 }, { ""left"": { ""player_effect"": ""E1"" }, ""op"": "">"", ""right"": { ""condition"": ""my_c"" } } ] },
+                  ""do"": [ { ""say"": ""sir1"", ""text"": ""x"" }, { ""effect"": ""E1"", ""to"": ""enemy"" }, { ""image"": ""my_p"" }, { ""flag"": ""my_f"", ""add"": 1 }, { ""story"": ""my_after"" }, { ""end"": ""win"" } ] } ] },
+              { ""id"": ""my_e"", ""template"": ""0001"", ""background"": ""my_bg"" } ] }";
+        var report = Validate("duel-valid", valid, files, Reference.Load(dir));
+        string text = Messages(report);
+        Check(!text.Contains("duels.") && !text.Contains("呼ばれていない") && !text.Contains("どこからも使われていない"), "a correct duel is not reported:\n" + text);
+
+        report = Validate("duel-wrong", @"{ ""characters"": [ { ""id"": ""my_a"" } ], ""conditions"": { ""my_c"": { ""items"": [ { ""left"": { ""round"": ""now"" }, ""op"": ""="", ""right"": 1 } ] } },
+            ""talents"": [ { ""id"": ""my_t"", ""base"": ""0019"", ""effect"": ""L1"" } ],
+            ""duels"": [ { ""id"": ""my_d"", ""template"": ""0002"", ""enemy"": ""Enemy_2"", ""background"": ""back_2"", ""events"": [
+                { ""at"": ""action"", ""when"": { ""items"": [ { ""left"": { ""enemy_hit"": ""attack"" }, ""op"": ""="", ""right"": 1 }, { ""left"": { ""health"": ""all"" }, ""op"": ""="", ""right"": 1 }, { ""left"": { ""condition"": ""C_001"" }, ""op"": ""="", ""right"": 1 } ] },
+                  ""do"": [ { ""end"": ""win"" }, { ""say"": ""my_a"", ""text"": ""x"" }, { ""say"": ""sir2"", ""text"": ""x"" }, { ""effect"": ""E2"", ""to"": ""enemy"" }, { ""image"": ""my_none"" }, { ""story"": ""my_none"" } ] },
+                { ""at"": ""round"", ""when"": { ""items"": [ { ""left"": { ""player_action"": ""attack"" }, ""op"": ""="", ""right"": 1 } ] }, ""do"": [ { ""wait"": 1 } ] } ] } ] }",
+            new Dictionary<string, string>(), Reference.Load(dir));
+        text = Messages(report);
+        foreach (var expected in new[]
+        {
+            "'0002' は本編にも無い", "'Enemy_2' は本編にも無い", "'back_2' は本編にも無い", "'E2' は本編にも無い", "'sir2' は本編にも無い",
+            "events[0].when.items[0].left: enemy_hit は、at が \"action\"", "events[1].when.items[0].left: player_action は、at が \"round\"", "health は \"player\" か \"enemy\"",
+            "条件 'C_001' が scenario.json の conditions に無い", "conditions.my_c.items[0].left: round は決闘のイベント", "do[0]: end で決闘が終わる",
+            "characters/my_a/icon.png が無い", "pictures/my_none.png が無い", "シナリオ 'my_none'",
+        })
+            Check(text.Contains(expected), $"duel mistake is reported: {expected}\n{text}");
+        Check(!text.Contains("効果 (scenario.json の effects) 'L1'"), "a talent that shows its level refers to <effect>_1");
     }
 
     private static void CheckReference()

@@ -50,9 +50,9 @@ namespace LoMScenarioTool
             CheckConditions();
             CheckPatches();
             CheckStoryDefs();
+            CheckDuels();
             CheckLua();
             CheckTalentsEffectsBooks();
-            CheckDuels();
             CheckLibrary();
             CheckImages();
             CheckAudio();
@@ -455,19 +455,14 @@ namespace LoMScenarioTool
                     }
                     break;
                 case "flowcharts.LoadView":
-                    string background = Path.Combine(Path.Combine(_dir, "backgrounds"), a0 + ".png");
-                    if (File.Exists(background))
-                        _usedFiles.Add(background);
-                    else
+                    if (!UsePicture("backgrounds", a0))
                         Unknown(where, "背景", a0);
                     break;
                 case "mainui.ShowPicture":
                 case "mainui.ShowBigPicture":
                 case "mainui.ShowItemPicture":
-                    if (!File.Exists(Path.Combine(Path.Combine(_dir, "pictures"), a0 + ".png")))
+                    if (!UsePicture("pictures", a0))
                         Unknown(where, "イベント CG", a0);
-                    else
-                        _usedFiles.Add(Path.Combine(Path.Combine(_dir, "pictures"), a0 + ".png"));
                     break;
                 case "mainui.DisplayMessage":
                     if (!HasText("Story/" + a0) && !(a0.StartsWith("M_Add_Book_") && _m.Books.Any(b => "M_Add_Book_" + b.Id == a0)))
@@ -485,7 +480,7 @@ namespace LoMScenarioTool
                     if (a0 == "GameOver" && a1 != null && !_m.Deaths.Contains(a1))
                         Unknown(where, "死亡エンディング (scenario.json の deaths)", a1, "death");
                     else if (a0 == "Combat" && a1 != null && !_m.Duels.Any(d => d.Id == a1))
-                        Unknown(where, "決闘 (scenario.json の duels)", a1);
+                        Unknown(where, "決闘 (scenario.json の duels)", a1, "duel");
                     break;
                 case "luamanager.SetNextScript":
                 case "luamanager.SetCurrentStoryScript":
@@ -581,7 +576,7 @@ namespace LoMScenarioTool
                 Unknown(where, kind, name, folder == "sounds" ? "sound" : folder);
         }
 
-        // ---- 天賦・効果・秘笈・決闘・図鑑 ----
+        // ---- 天賦・効果・秘笈・図鑑 ----
 
         private void CheckTalentsEffectsBooks()
         {
@@ -591,8 +586,9 @@ namespace LoMScenarioTool
                 RequireText(where, "PlayerTalent/Name/" + t.Id);
                 RequireText(where, "PlayerTalent/Desc/" + t.Id);
                 Unknown(where, "base の天賦", t.Base, "talent");
-                if (t.Effect != null && !_m.Effects.Any(e => e.Key == t.Effect))
-                    Unknown(where, "効果", t.Effect);
+                // レベルを表示する天賦の effect は「キー_レベル」の効果を指す
+                if (t.Effect != null && !EffectExists(t.Effect + "_1"))
+                    CheckEffect(where, t.Effect);
                 if (t.Effect != null && t.DisplayLevel == true)
                     _r.Info(where, $"display_level なので効果は '{t.Effect}_<レベル>' で引かれる");
             }
@@ -601,8 +597,12 @@ namespace LoMScenarioTool
                 string where = "effects." + e.Key;
                 RequireText(where, "CombatSkill/Name/" + e.Key);
                 RequireText(where, "CombatSkill/Desc/" + e.Key);
-                if (!_m.Talents.Any(t => t.Effect == e.Key || (t.DisplayLevel == true && t.Effect != null && e.Key.StartsWith(t.Effect + "_"))))
-                    _r.Info(where, "どの天賦の effect にも使われていない");
+                if (!_m.Talents.Any(t => t.Effect == e.Key || (t.DisplayLevel == true && t.Effect != null && e.Key.StartsWith(t.Effect + "_")))
+                    && !_m.Duels.Any(d => d.Events.Any(ev => ev.Steps.Any(s => s.Kind == "effect" && s.Target == e.Key))))
+                    _r.Info(where, "どの天賦の effect にも、決闘のイベントにも使われていない");
+                Unknown(where, "base の効果", e.Base, "effect");
+                foreach (var unit in e.Units ?? new List<EffectUnitDef>())
+                    Unknown(where, "units の部品", unit.Base, "effect_unit");
             }
             foreach (var b in _m.Books)
             {
@@ -617,26 +617,6 @@ namespace LoMScenarioTool
                 foreach (var ch in b.Levels.SelectMany(l => l.Affinity.Keys).Distinct())
                     CheckValueId(where, "affinity", ch);
                 CheckRequirements(b);
-            }
-        }
-
-        private void CheckDuels()
-        {
-            foreach (var d in _m.Duels)
-            {
-                string where = "duels." + d.Id;
-                if (!IsOwnCharacter(d.Character))
-                {
-                    _r.Warn(where, $"character '{d.Character}' はこのシナリオのキャラではない (絵を差し替えられない)");
-                    continue;
-                }
-                foreach (var kind in new[] { "normal", "attack", "hurt", "defence" })
-                    if (!File.Exists(Path.Combine(Path.Combine(CharDir(d.Character), "combat"), kind + ".png")))
-                        _r.Info(where, $"characters/{d.Character}/combat/{kind}.png が無い ({(kind == "normal" ? "avatar.png" : "normal.png か avatar.png")} で出る)");
-                foreach (var t in d.Talents)
-                    CheckValueId(where, "talent", t.Id);
-                if (d.Music != null)
-                    AudioCall(where, "music", "曲", d.Music);
             }
         }
 

@@ -17,6 +17,7 @@ namespace LoMScenarioAddon
     /// 決闘の場面を読み込んだ直後に、本編の決闘設定 (CombatLevel) と敵 (CombatStat) を複製して一覧に足す。
     /// 敵の部品 (Prefab)・技・音・背景・曲は複製元のまま。見た目は4枚の絵 (通常・攻撃・被弾・防御) と
     /// 状態パネルの立ち絵・台詞の顔だけなので、それを追加キャラの画像に差し替える。
+    /// 追加キャラを指定しない決闘では、公式の敵の見た目・名前・台詞のまま出す。
     /// </summary>
     internal static class Duels
     {
@@ -49,19 +50,26 @@ namespace LoMScenarioAddon
             foreach (var duel in Defs)
             {
                 config.List.RemoveAll(x => x != null && x.name == duel.LevelName);
-                var template = duel.Template != null ? config.Get("CL_" + duel.Template) : DefaultTemplate(config);
+                // 公式の敵だけを選んだ決闘は、その敵が出る本編の決闘をそのまま借りる
+                var template = duel.Template != null ? config.Get("CL_" + duel.Template)
+                    : duel.Character == null ? DuelWith(duel.Enemy, config) : DefaultTemplate(config);
                 if (template == null || template.EnemyStat == null)
                 {
-                    Plugin.Log.LogError($"duel '{duel.Id}': template '{duel.Template ?? "(first)"}' not found");
+                    Plugin.Log.LogError($"duel '{duel.Id}': template '{duel.Template ?? duel.Enemy ?? "(first)"}' not found");
                     continue;
                 }
-                config.List.Add(Build(duel, template));
+                config.List.Add(Build(duel, template, config));
                 Plugin.Log.LogInfo($"duel '{duel.Id}': {duel.LevelName} built from {template.name} ({template.EnemyStat.name})");
             }
         }
 
         // 既定の複製元: 三師兄との手合わせ (体力600の通常の決闘)。CL_0000 系は開発用のテスト関卡なので使わない。
         private const string DefaultTemplateName = "CL_3001_01";
+
+        private static CombatLevel DuelWith(string enemy, CombatLevelConfig config)
+        {
+            return config.List.FirstOrDefault(x => x != null && x.EnemyStat != null && x.EnemyStat.name == enemy);
+        }
 
         private static CombatLevel DefaultTemplate(CombatLevelConfig config)
         {
@@ -139,15 +147,27 @@ namespace LoMScenarioAddon
             Plugin.Log.LogInfo($"duel '{duel.Id}': talents [{string.Join(", ", items.Select(i => i.Data.Id + " Lv" + i.Level))}]");
         }
 
-        private static CombatLevel Build(DuelDef duel, CombatLevel template)
+        // 本編の決闘が勝敗を残すフラグ。本編のシナリオへ戻るときは、こちらで分岐する
+        private const string OfficialWonFlag = "C00000";
+
+        private static CombatLevel Build(DuelDef duel, CombatLevel template, CombatLevelConfig config)
         {
             var baseEnemy = BaseEnemy(duel, template);
             var stat = Object.Instantiate(baseEnemy);
             stat.name = "Stat_" + duel.Id;
-            stat.Name = duel.Character;
-            var images = Plugin.Content.GetCharacterImages(duel.Character);
-            if (images.Icon != null)
-                stat.HeadImage = images.Icon;
+            CombatTalkingDialog officialTalking = null;
+            if (duel.Character != null)
+            {
+                stat.Name = duel.Character;
+                var images = Plugin.Content.GetCharacterImages(duel.Character);
+                if (images.Icon != null)
+                    stat.HeadImage = images.Icon;
+            }
+            else
+            {
+                // 台詞は敵ではなく決闘の設定が持つ。template と違う敵を出すなら、その敵が出る決闘から借りる
+                officialTalking = (template.EnemyStat == baseEnemy ? template : DuelWith(baseEnemy.name, config))?.EnemyTalking;
+            }
             if (duel.Health.HasValue)
             {
                 stat.MaxHealth = duel.Health.Value;
@@ -162,12 +182,23 @@ namespace LoMScenarioAddon
             level.name = duel.LevelName;
             CharacterRegistry.SetField(level, "_desc", "LoMScenarioAddon: " + duel.Id);
             CharacterRegistry.SetField(level, "_enemyStat", stat);
-            CharacterRegistry.SetField(level, "_enemyTalking", BuildTalking(duel));
+            CharacterRegistry.SetField(level, "_enemyTalking", BuildTalking(duel, officialTalking));
             // 複製元のキャラ固有の演出・結果は持ち込まない
             CharacterRegistry.SetField(level, "_talkingEvent", null);
             CharacterRegistry.SetField(level, "_deadEnd", false);
             CharacterRegistry.SetField(level, "_deadLibrary", null);
-            level.Events = new List<CombatEventData>();
+            CharacterRegistry.SetField(level, "_conditionResult", new CombatConditionResultFlag[0]);
+            level.Events = duel.KeepEvents ? template.Events.ToList() : new List<CombatEventData>();
+            if (duel.Events.Count > 0)
+                level.Events.Add(DuelEvents.Build(duel));
+            if (duel.Background != null)
+            {
+                var background = FindBackground(duel.Background, config);
+                if (background != null)
+                    CharacterRegistry.SetField(level, "_backImage", background);
+                else
+                    Plugin.Log.LogWarning($"duel '{duel.Id}': background '{duel.Background}' not found, using the template's background");
+            }
             if (duel.Music != null)
             {
                 var music = ScenarioAudio.FindMusic(duel.Music);
@@ -176,18 +207,26 @@ namespace LoMScenarioAddon
                 else
                     Plugin.Log.LogWarning($"duel '{duel.Id}': music '{duel.Music}' not found, using the template's music");
             }
-            CharacterRegistry.SetField(level, "_winResult", ResultFlags(duel.WonFlag, 1));
-            CharacterRegistry.SetField(level, "_loseResult", ResultFlags(duel.WonFlag, 0));
+            CharacterRegistry.SetField(level, "_winResult", ResultFlags(1, duel.WonFlag, OfficialWonFlag));
+            CharacterRegistry.SetField(level, "_loseResult", ResultFlags(0, duel.WonFlag, OfficialWonFlag));
             return level;
         }
 
-        private static CombatTalkingDialog BuildTalking(DuelDef duel)
+        /// <summary>自前の backgrounds/ の絵、無ければ本編のどれかの決闘が使っている背景。どちらも 1920x1080・PPU 100・中央基準。</summary>
+        private static Sprite FindBackground(string name, CombatLevelConfig config)
         {
-            var dialog = ScriptableObject.CreateInstance<CombatTalkingDialog>();
+            return Plugin.Content.GetBackgrounds().TryGetValue(name, out var own) ? own
+                : config.List.Where(x => x != null && x.BackImage != null).Select(x => x.BackImage).FirstOrDefault(s => s.name == name);
+        }
+
+        private static CombatTalkingDialog BuildTalking(DuelDef duel, CombatTalkingDialog official)
+        {
+            var dialog = official != null ? Object.Instantiate(official) : ScriptableObject.CreateInstance<CombatTalkingDialog>();
             dialog.name = "Talking_" + duel.Id;
             // 本編は空の配列なら台詞なしで進む (null は不可)
-            dialog.NormalTalk = dialog.GoodTalk = dialog.BadTalk = dialog.StopAction =
-                dialog.StopTalk = dialog.TalkAttacked = dialog.AutoAttack = dialog.NoAction = new string[0];
+            if (official == null)
+                dialog.NormalTalk = dialog.GoodTalk = dialog.BadTalk = dialog.StopAction =
+                    dialog.StopTalk = dialog.TalkAttacked = dialog.AutoAttack = dialog.NoAction = new string[0];
             foreach (var pair in duel.Talk)
             {
                 if (!TalkFields.TryGetValue(pair.Key, out var field))
@@ -206,15 +245,15 @@ namespace LoMScenarioAddon
             return dialog;
         }
 
-        private static CombatResultFlag[] ResultFlags(string flagName, int state)
+        private static CombatResultFlag[] ResultFlags(int state, params string[] flagNames)
         {
-            var flag = PositionEvents.FindFlagPublic(flagName);
-            if (flag == null)
-                return new CombatResultFlag[0];
-            var result = new CombatResultFlag();
-            CharacterRegistry.SetField(result, "_flag", flag);
-            CharacterRegistry.SetField(result, "_state", state);
-            return new[] { result };
+            return flagNames.Select(PositionEvents.FindFlagPublic).Where(flag => flag != null).Select(flag =>
+            {
+                var result = new CombatResultFlag();
+                CharacterRegistry.SetField(result, "_flag", flag);
+                CharacterRegistry.SetField(result, "_state", state);
+                return result;
+            }).ToArray();
         }
 
         /// <summary>CombatEnemyController.SetData (複製元の絵を読み込む) の後で、追加キャラの絵に差し替える。</summary>

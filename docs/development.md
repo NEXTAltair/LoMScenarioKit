@@ -14,7 +14,7 @@
 | `src/LoMScenarioAddon/` | プラグイン本体 |
 | `src/Logging/` | パッチャーとプラグインだけで共有する専用ファイル出力と設定。制作ツールからは参照しない |
 | `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
-| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator.cs`・`ValidatorStoryDefs.cs`)、書き出した公式データの読み取り (`Reference.cs`)、配布用 zip の作成 (`Packer.cs`) |
+| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator*.cs`)、書き出した公式データの読み取り (`Reference.cs`)、配布用 zip の作成 (`Packer.cs`) |
 | `sample/scenario/` | 試作キャラ `lsa_test`・`lsa_test2` の定義・テキスト・仮画像・登場シナリオ |
 | `tools/make_placeholders.py` など `tools/make_*_placeholder.py` | 仮画像の生成スクリプト (Pillow) |
 
@@ -29,7 +29,8 @@
 | `Books.cs` | 秘笈。本編の秘笈を複製して `ItemDatabase.Books` に登録し、レベルデータと能力値加成 (「〜加成_秘笈」への変換データ) を組み立てる |
 | `Talents.cs` | 天賦。本編の天賦を複製して `PlayerStatManagerData.Talents` に登録する |
 | `SocialInheritance.cs` | 周回の引き継ぎ「繼承人際」に追加キャラの行を足す (`FateBonusPanel.InitSocial`) |
-| `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足し、敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
+| `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足す。追加キャラなら敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
+| `DuelEvents.cs` | 決闘の途中のイベント。本編の決闘イベント (`CombatEventData`) の動作として自前のクラスを渡すので、割り込みは使わない |
 | `Endings.cs` | エンディング。本編の分岐シナリオ `ch8_6_3_2` の Switch 直前に入れる自前ルートの判定を作る (差し込みは `StoryPatches.cs`)。講經堂のカード (`LibraryItemData`) を汗青書・奪命譜・結局CG・風雲史に登録する |
 | `StoryPictures.cs` | イベント CG。`StoryPicture.Show`/`Hide` で `pictures/*.png` を本編と同じ演出で出す |
 | `StoryBackgrounds.cs` | 背景読み込みコルーチンの実行直前に自前画像をキャッシュへ補充する。言語変更でキャッシュが消えても再表示できる |
@@ -43,7 +44,7 @@
 | `Checkpoints.cs` | `switches` と `dice`。分岐は本編の `CheckPointManager.Switch` の前に調べ、サイコロは本編と同じデータを組み立てて一覧に足す |
 | `Items.cs` | `items`。雑物・貴重品を `ItemDatabase` に登録する |
 | `LuaApi.cs` | Lua の表 `lsa`。条件の値の読み取りと、サイコロ判定の画面の手順 |
-| `ReferenceExport.cs` | 設定 `ExportReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
+| `ReferenceExport.cs` | 設定 `ExportReference`・`ExportDuelReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
 | `StoryCharacters.cs` | 会話シーン用のキャラ定義 (`StoryCharacterData`) を作り、立ち絵を Addressables を通さずに渡す。逆向きの絵があれば向きに応じて差し替える (`PortraitController.Show` / `SetupPortrait`) |
 | `ScenarioContent.cs` | `scenario/` の背景 (`backgrounds/*.png`、`StoryBackgrounds` から供給) ・テキスト (`text.ja.csv`)・画像 (PNG → Sprite)・シナリオ (`story/*.lua`、毎回読み直す) を読む |
 | `Plugin.cs` | 起動処理と試作用のキー操作 |
@@ -125,6 +126,12 @@ dotnet run --project tests/StoryDefs -c Release
 
 ```bash
 dotnet run --project tests/GameMembers -c Release -- src/LoMScenarioAddon/bin/Release/LoMScenarioAddon.dll "$LOM_GAME_DIR"
+```
+
+決闘のイベントの条件の判定と、行う順番・途中のエラーの扱いも、ゲームの DLL の型だけを使って、ゲームを起動せずに確かめられます。
+
+```bash
+dotnet run --project tests/DuelEvents -c Release -- "$LOM_GAME_DIR"
 ```
 
 HarmonyX による割り込みと `__state` の後片付けは、導入済みの BepInEx の DLL を参照する別のテストで確認できます。`LOM_GAME_DIR` を設定してビルドし、生成した exe を Windows の .NET Framework 4.7.2 以降で実行してください。ゲーム本体は起動しません。

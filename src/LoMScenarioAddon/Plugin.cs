@@ -31,6 +31,7 @@ namespace LoMScenarioAddon
         private ConfigEntry<KeyCode> _toggleActiveKey;
         private ConfigEntry<string> _language;
         private static ConfigEntry<bool> _exportReference;
+        private ConfigEntry<bool> _exportDuelReference;
         private float _nextPoll;
         private readonly Dictionary<string, (int Value, bool Active)> _last = new Dictionary<string, (int, bool)>();
 
@@ -48,6 +49,8 @@ namespace LoMScenarioAddon
             _exportReference = Config.Bind("Debug", "ExportReference", false,
                 "true にすると、次に会話の画面へ入ったときに公式シナリオの本文と公式の名前の一覧を BepInEx/LoMScenarioAddon/reference へ書き出す (書き出すと false に戻る)。" +
                 "ゲームの著作物なので再配布しない");
+            _exportDuelReference = Config.Bind("Debug", "ExportDuelReference", false,
+                "true にすると、次に決闘の画面へ入ったときに公式の決闘・敵・背景・効果の名前の一覧を同じフォルダへ書き出す (書き出すと false に戻る)");
 
             string scenarioDir = Path.Combine(Path.GetDirectoryName(Info.Location), "scenario");
             Manifest = LoadManifest(scenarioDir);
@@ -61,6 +64,11 @@ namespace LoMScenarioAddon
                 ScenarioAudio.OnSceneLoaded();
                 if (scene.name == "Combat")
                 {
+                    if (_exportDuelReference.Value)
+                    {
+                        _exportDuelReference.Value = false;
+                        ReferenceExport.RunDuels();
+                    }
                     Effects.Inject();
                     Duels.Inject();
                 }

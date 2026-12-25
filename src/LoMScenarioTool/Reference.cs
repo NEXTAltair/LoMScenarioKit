@@ -21,8 +21,9 @@ namespace LoMScenarioTool
         private Reference(string dir)
         {
             _dir = dir;
-            foreach (var row in Csv.Parse(File.ReadAllText(Path.Combine(dir, ReferenceFiles.NamesFile), Encoding.UTF8)).Where(r => r.Count >= 2))
-                Names(row[0]).Add(row[1]);
+            foreach (var path in new[] { ReferenceFiles.NamesFile, ReferenceFiles.DuelNamesFile }.Select(f => Path.Combine(dir, f)).Where(File.Exists))
+                foreach (var row in Csv.Parse(File.ReadAllText(path, Encoding.UTF8)).Where(r => r.Count >= 2))
+                    Names(row[0]).Add(row[1]);
             string stories = Path.Combine(dir, ReferenceFiles.StoryFolder);
             if (Directory.Exists(stories))
                 Names("story").UnionWith(Directory.GetFiles(stories, "*.lua").Select(Path.GetFileNameWithoutExtension));
@@ -31,7 +32,7 @@ namespace LoMScenarioTool
         /// <summary>書き出したデータを読む。そのフォルダに無ければ null。</summary>
         public static Reference Load(string dir)
         {
-            return dir != null && File.Exists(Path.Combine(dir, ReferenceFiles.NamesFile)) ? new Reference(dir) : null;
+            return dir != null && (File.Exists(Path.Combine(dir, ReferenceFiles.NamesFile)) || File.Exists(Path.Combine(dir, ReferenceFiles.DuelNamesFile))) ? new Reference(dir) : null;
         }
 
         /// <summary>この種類の一覧を持っているか。持っていなければ、名前が無くても間違いとは言えない。</summary>

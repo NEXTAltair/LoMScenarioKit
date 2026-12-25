@@ -34,15 +34,21 @@ namespace LoMScenarioTool
             foreach (var v in _m.Visits)
             {
                 CheckCondition($"visits.{v.Id}.when", v.When);
-                foreach (var name in ReferredConditions(v.When).Where(n => !_m.Conditions.ContainsKey(n)))
-                    _r.Error($"visits.{v.Id}.when", $"条件 '{name}' が scenario.json の conditions に無い (本編の条件は会話の画面でしか読めないので、訪問では使えない)");
+                RequireOwnConditions($"visits.{v.Id}.when", v.When, "訪問");
             }
             foreach (var e in _m.Endings)
                 CheckCondition($"endings.{e.Id}.when", e.When);
         }
 
+        private void RequireOwnConditions(string where, Dictionary<string, object> when, string place)
+        {
+            foreach (var name in ReferredConditions(when).Where(n => !_m.Conditions.ContainsKey(n)))
+                _r.Error(where, $"条件 '{name}' が scenario.json の conditions に無い (本編の条件は会話の画面でしか読めないので、{place}では使えない)");
+        }
+
         /// <summary>条件の書き方。null は「条件なし」。</summary>
-        private void CheckCondition(string where, Dictionary<string, object> when)
+        /// <param name="moment">決闘のイベントの at。決闘の条件でなければ null。</param>
+        private void CheckCondition(string where, Dictionary<string, object> when, string moment = null)
         {
             if (when == null)
                 return;
@@ -61,7 +67,7 @@ namespace LoMScenarioTool
                 var item = items[i] as Dictionary<string, object>;
                 if (item != null && item.ContainsKey("items"))
                 {
-                    CheckCondition(at, item);
+                    CheckCondition(at, item, moment);
                     continue;
                 }
                 if (item == null || !item.ContainsKey("left") || !item.ContainsKey("op") || !item.ContainsKey("right"))
@@ -71,20 +77,26 @@ namespace LoMScenarioTool
                 }
                 if (!ConditionValues.Operators.Contains(item["op"] as string))
                     _r.Error(at, $"op '{item["op"]}' は使えない ({string.Join(" ", ConditionValues.Operators)} のどれか)");
-                CheckValue(at + ".left", item["left"]);
-                CheckValue(at + ".right", item["right"]);
+                CheckValue(at + ".left", item["left"], moment);
+                CheckValue(at + ".right", item["right"], moment);
             }
         }
 
-        private void CheckValue(string where, object value)
+        private void CheckValue(string where, object value, string moment)
         {
             if (value is double)
                 return;
             var obj = value as Dictionary<string, object>;
             string kind = obj != null && obj.Count == 1 ? obj.Keys.First() : null;
+            if (ConditionValues.DuelKinds.Contains(kind))
+            {
+                CheckDuelValue(where, kind, obj[kind] as string, moment);
+                return;
+            }
             if (!ConditionValues.Kinds.Contains(kind))
             {
-                _r.Error(where, $"数値か {{\"種類\": 値}} を書く (種類: {string.Join(" ", ConditionValues.Kinds)})");
+                var kinds = moment != null ? ConditionValues.Kinds.Concat(ConditionValues.DuelKinds) : ConditionValues.Kinds;
+                _r.Error(where, $"数値か {{\"種類\": 値}} を書く (種類: {string.Join(" ", kinds)})");
                 return;
             }
             if (kind == "time")

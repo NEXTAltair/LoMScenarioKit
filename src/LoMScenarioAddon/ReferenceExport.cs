@@ -8,6 +8,7 @@ using System.Text;
 using BepInEx;
 using HarmonyLib;
 using LoMScenarioAddon.Shared;
+using Mortal.Combat;
 using Mortal.Core;
 using Mortal.Story;
 using OBB.Framework.Data;
@@ -42,11 +43,8 @@ namespace LoMScenarioAddon
                 foreach (var script in scripts)
                     File.WriteAllText(Path.Combine(storyDir, script.name + ".lua"), script.text, new UTF8Encoding(false));
 
-                var rows = Names(checkpoints).Where(r => !IsOwn(r[1])).ToList();
-                // 表計算ソフトで開いたときに文字化けしないよう、名前の一覧には BOM を付ける
-                File.WriteAllLines(Path.Combine(dir, ReferenceFiles.NamesFile), rows.Select(r => string.Join(",", r.Select(Quote).ToArray())).ToArray(), new UTF8Encoding(true));
-                File.WriteAllText(Path.Combine(dir, "readme.txt"), Notice, new UTF8Encoding(true));
-                Plugin.Log.LogInfo($"reference: {scripts.Length} scripts and {rows.Count} names written to {dir}");
+                Plugin.Log.LogInfo($"reference: {scripts.Length} scripts written to {storyDir}");
+                WriteNames(dir, ReferenceFiles.NamesFile, Names(checkpoints));
             }
             catch (Exception ex)
             {
@@ -54,41 +52,88 @@ namespace LoMScenarioAddon
             }
         }
 
-        /// <summary>種類, ID, 今の言語での名前, 開発者の覚え書き。</summary>
-        private static IEnumerable<string[]> Names(CheckPointManager checkpoints)
+        /// <summary>決闘の画面で呼ぶ (決闘の設定・敵・効果は、この画面にしか無い)。自前の決闘と効果を足す前に呼ぶこと。</summary>
+        internal static void RunDuels()
+        {
+            string dir = ReferenceFiles.Folder(Paths.BepInExRootPath);
+            try
+            {
+                Directory.CreateDirectory(dir);
+                WriteNames(dir, ReferenceFiles.DuelNamesFile, DuelNames());
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"reference: export to {dir} failed: {ex}");
+            }
+        }
+
+        private static void WriteNames(string dir, string file, Table names)
+        {
+            var rows = names.Rows.Where(r => !IsOwn(r[1])).ToList();
+            // 表計算ソフトで開いたときに文字化けしないよう、名前の一覧には BOM を付ける
+            File.WriteAllLines(Path.Combine(dir, file), rows.Select(r => string.Join(",", r.Select(Quote).ToArray())).ToArray(), new UTF8Encoding(true));
+            File.WriteAllText(Path.Combine(dir, "readme.txt"), Notice, new UTF8Encoding(true));
+            Plugin.Log.LogInfo($"reference: {rows.Count} names written to {Path.Combine(dir, file)}");
+        }
+
+        /// <summary>種類, ID, 今の言語での名前, 覚え書き。</summary>
+        private sealed class Table
+        {
+            public readonly List<string[]> Rows = new List<string[]>();
+
+            public void Add<T>(string kind, IEnumerable<T> list, Func<T, string> id, Func<T, string> nameKey, Func<T, string> note = null) where T : UnityEngine.Object
+            {
+                foreach (var x in list ?? Enumerable.Empty<T>())
+                    if (x != null)
+                        Rows.Add(new[] { kind, id(x), nameKey != null ? Text(nameKey(x)) : "", note != null ? note(x) : Note(x) });
+            }
+        }
+
+        private static Table DuelNames()
+        {
+            // 前に決闘をしていれば、一覧に自前のものも入っている
+            var levels = Resources.FindObjectsOfTypeAll<CombatLevelConfig>().SelectMany(c => c.List)
+                .Where(x => x != null && !Plugin.Manifest.Duels.Any(d => d.LevelName == x.name)).ToList();
+            var effects = ((CombatStateEffectScriptable[])AccessTools.Field(typeof(CombatStateEffectDatabase), "_items")
+                .GetValue(Resources.FindObjectsOfTypeAll<CombatStateEffectDatabase>().First()))
+                .Where(x => x != null && !Plugin.Manifest.Effects.Any(e => e.Key == x.Key)).ToList();
+            var table = new Table();
+            table.Add("duel", levels, x => x.name.Substring("CL_".Length), x => x.EnemyStat != null ? x.EnemyStat.GetNameKey() : "", x => $"{x.Desc} ({(x.EnemyStat != null ? x.EnemyStat.name : "")})");
+            table.Add("enemy", levels.Select(x => x.EnemyStat).Distinct(), x => x.name, x => x.GetNameKey(), x => "体力 " + x.DefaultHealth);
+            table.Add("duel_character", Resources.FindObjectsOfTypeAll<CombatStat>().Where(x => x.HeadImage != null).GroupBy(x => x.Name).Select(g => g.First()), x => x.Name, x => x.GetNameKey(), x => "");
+            table.Add("duel_background", levels.Select(x => x.BackImage).Distinct(), x => x.name, null, x => "");
+            table.Add("effect", effects, x => x.Key, x => "CombatSkill/Name/" + x.Key, x => (string)AccessTools.Field(typeof(CombatStateEffectScriptable), "_desc").GetValue(x));
+            table.Add("effect_unit", effects.SelectMany(x => x.Units).Distinct(), x => x.name, null, FieldSetter.Describe);
+            return table;
+        }
+
+        private static Table Names(CheckPointManager checkpoints)
         {
             var player = PlayerStatManagerData.Instance;
             var items = ItemDatabase.Instance;
             var library = LibrarySystem.Instance;
-            var rows = new List<string[]>();
-            void Add<T>(string kind, IEnumerable<T> list, Func<T, string> id, Func<T, string> nameKey) where T : UnityEngine.Object
-            {
-                foreach (var x in list ?? Enumerable.Empty<T>())
-                    if (x != null)
-                        rows.Add(new[] { kind, id(x), nameKey != null ? Text(nameKey(x)) : "", Note(x) });
-            }
-
-            Add("stat", player.Stats.List, x => x.StatType.GetStringValue(), x => "PlayerStat/" + x.StatType.GetStringValue());
-            Add("affinity", player.Relationships.List, x => x.Type.GetStringValue(), x => "Character/" + x.Type.GetStringValue());
-            Add("talent", player.Talents.List, x => x.Id, x => x.GetIdKey());
-            Add("book", items.Books.List, x => x.Id, x => x.GetNameKey());
-            Add("misc", items.Miscs.List, x => x.Id, x => x.GetNameKey());
-            Add("special", items.Special.List, x => x.Id, x => x.GetNameKey());
-            Add("development", PositionEvents.Developments(player), x => x.Key, x => "Equip/Name/" + x.Key);
-            Add("flag", MissionManagerData.Instance.FlagsCollection.SelectMany(c => c.List), x => x.name, null);
-            Add("achievement", library.Achievement.List, x => x.name, x => x.GetTitleKey());
-            Add("ending", library.EndGame.List, x => x.name, x => x.GetTitleKey());
-            Add("death", library.Dead.List, x => x.name, x => x.GetTitleKey());
-            Add("cg", library.EndCg.List, x => x.name, x => x.GetDescKey());
-            Add("condition", Config<ConditionResultConfig>(checkpoints, "_condition").List, x => x.name, null);
-            Add("switch", Config<SwitchResultConfig[]>(checkpoints, "_switchList").SelectMany(c => c.List), x => x.name, null);
-            Add("dice", Config<DiceResultConfig>(checkpoints, "_dice").List, x => x.name, x => "DiceHeader/" + x.name);
-            Add("position", Config<PositionResultConfig>(checkpoints, "_position").List, x => x.name, null);
-            Add("character", Resources.FindObjectsOfTypeAll<StoryCharacterConfig>().SelectMany(c => c.List), x => x.Id, x => x.NameKey);
-            Add("music", Resources.FindObjectsOfTypeAll<MusicDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
-            Add("sound", Resources.FindObjectsOfTypeAll<SoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
-            Add("env", Resources.FindObjectsOfTypeAll<EnvSoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
-            return rows;
+            var table = new Table();
+            table.Add("stat", player.Stats.List, x => x.StatType.GetStringValue(), x => "PlayerStat/" + x.StatType.GetStringValue());
+            table.Add("affinity", player.Relationships.List, x => x.Type.GetStringValue(), x => "Character/" + x.Type.GetStringValue());
+            table.Add("talent", player.Talents.List, x => x.Id, x => x.GetIdKey());
+            table.Add("book", items.Books.List, x => x.Id, x => x.GetNameKey());
+            table.Add("misc", items.Miscs.List, x => x.Id, x => x.GetNameKey());
+            table.Add("special", items.Special.List, x => x.Id, x => x.GetNameKey());
+            table.Add("development", PositionEvents.Developments(player), x => x.Key, x => "Equip/Name/" + x.Key);
+            table.Add("flag", MissionManagerData.Instance.FlagsCollection.SelectMany(c => c.List), x => x.name, null);
+            table.Add("achievement", library.Achievement.List, x => x.name, x => x.GetTitleKey());
+            table.Add("ending", library.EndGame.List, x => x.name, x => x.GetTitleKey());
+            table.Add("death", library.Dead.List, x => x.name, x => x.GetTitleKey());
+            table.Add("cg", library.EndCg.List, x => x.name, x => x.GetDescKey());
+            table.Add("condition", Config<ConditionResultConfig>(checkpoints, "_condition").List, x => x.name, null);
+            table.Add("switch", Config<SwitchResultConfig[]>(checkpoints, "_switchList").SelectMany(c => c.List), x => x.name, null);
+            table.Add("dice", Config<DiceResultConfig>(checkpoints, "_dice").List, x => x.name, x => "DiceHeader/" + x.name);
+            table.Add("position", Config<PositionResultConfig>(checkpoints, "_position").List, x => x.name, null);
+            table.Add("character", Resources.FindObjectsOfTypeAll<StoryCharacterConfig>().SelectMany(c => c.List), x => x.Id, x => x.NameKey);
+            table.Add("music", Resources.FindObjectsOfTypeAll<MusicDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            table.Add("sound", Resources.FindObjectsOfTypeAll<SoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            table.Add("env", Resources.FindObjectsOfTypeAll<EnvSoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            return table;
         }
 
         private static T Config<T>(CheckPointManager checkpoints, string field) where T : class
