@@ -101,6 +101,9 @@ namespace LoMScenarioAddon
             Step("items", Items.Register);
             Step("books", () => Books.Register(data));
             Step("ending cards", () => Endings.RegisterCards(Resources.FindObjectsOfTypeAll<LibrarySystem>().FirstOrDefault()));
+            // 条件で上のどれでも使えるように、最後に足す
+            Step("developments", () => Developments.Register(data));
+            Step("battle skills", () => BattleSkills.Register(data));
             Registered = true;
             Plugin.Log.LogInfo($"characters registered: {_stats.Count}/{_defs.Count} (relationship list count={relationships.List.Count})");
             return true;

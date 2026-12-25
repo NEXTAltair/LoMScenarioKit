@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Lean.Localization;
 using LoMScenarioAddon.Shared;
 using UnityEngine;
 
@@ -112,14 +113,14 @@ namespace LoMScenarioAddon
                 _jpModLoaded = System.AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "LOM_JP_StringVault");
             if (_jpModLoaded == true)
                 return "ja";
-            switch (Lean.Localization.LeanLocalization.CurrentLanguage)
+            switch (LeanLocalization.CurrentLanguage)
             {
                 case "ChineseTraditional": return "zh-TW";
                 case "ChineseSimplified": return "zh-CN";
                 case "Korean": return "ko";
                 case "English": return "en";
                 case "Japanese": return "ja";
-                default: return Lean.Localization.LeanLocalization.CurrentLanguage;
+                default: return LeanLocalization.CurrentLanguage;
             }
         }
 
@@ -134,16 +135,24 @@ namespace LoMScenarioAddon
                 return TryGetText("Character/" + key.Substring("CombatCharacter/Name/".Length), out text);
             if (key.StartsWith("CombatCharacter/Title/"))
                 return TryGetText("CharacterTitle/" + key.Substring("CombatCharacter/Title/".Length), out text);
-            // 秘笈の入手表示 (本編と同じく mainui.DisplayMessage("M_Add_Book_<ID>")) が無ければ、秘笈の名前から作る
+            // 入手の表示 (秘笈は mainui.DisplayMessage("M_Add_Book_<ID>")、雑物は開発項目の gives でもらったとき) が無ければ、名前から作る
             if (key.StartsWith(BookMessagePrefix) && TryGetText("Book/Name/" + key.Substring(BookMessagePrefix.Length), out var bookName))
             {
                 text = string.Format(BookMessageFormat(CurrentLanguage), bookName);
                 return true;
             }
-            return false;
+            // 本編の雑物にも、この表示の文が無いものがある。名前は本編のテキストからも探し、文の形は本編のものを使う
+            if (key.StartsWith(MiscMessagePrefix))
+            {
+                string miscName = LeanLocalization.GetTranslationText("Misc/Name/" + key.Substring(MiscMessagePrefix.Length));
+                if (!string.IsNullOrEmpty(miscName))
+                    text = string.Format(LeanLocalization.GetTranslationText(MiscMessagePrefix + "Format") ?? "{0}", miscName);
+            }
+            return !string.IsNullOrEmpty(text);
         }
 
         private const string BookMessagePrefix = "Story/M_Add_Book_";
+        private const string MiscMessagePrefix = "Story/M_Add_Misc_";
 
         private static string BookMessageFormat(string lang)
         {
@@ -339,6 +348,13 @@ namespace LoMScenarioAddon
         {
             string path = Path.Combine(Path.Combine(_dir, "items"), itemId + ".png");
             return File.Exists(path) ? LoadSprite(path, "item_" + itemId) : null;
+        }
+
+        /// <summary>開発項目の絵 (developments/&lt;ID&gt;.png、公式は 520x520) と、集団戦の技能の絵 (battle_skills/&lt;ID&gt;.png、公式は 66x172)。無ければ null (複製元の絵のまま)。</summary>
+        public Sprite GetGrowthImage(string folder, string id)
+        {
+            string path = Path.Combine(Path.Combine(_dir, folder), id + ".png");
+            return File.Exists(path) ? LoadSprite(path, folder + "_" + id) : null;
         }
 
         /// <summary>風雲史の絵。achievements/&lt;キー&gt;.png。無ければ null。</summary>

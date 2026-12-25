@@ -39,10 +39,12 @@ namespace LoMScenarioAddon
         }
 
         /// <summary>Apply で書き換えられる項目と今の値を、scenario.json の set と同じ書き方で並べる。</summary>
-        internal static string Describe(object target)
+        internal static string Describe(object target) => "{ " + string.Join(", ", Fields(target).ToArray()) + " }";
+
+        private static List<string> Fields(object target)
         {
             var parts = new List<string>();
-            for (var type = target.GetType(); type != null && type != typeof(ScriptableObject) && type != typeof(object); type = type.BaseType)
+            for (var type = target.GetType(); type != null && type != typeof(ScriptableObject) && type != typeof(MonoBehaviour) && type != typeof(object); type = type.BaseType)
             {
                 foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
@@ -51,7 +53,7 @@ namespace LoMScenarioAddon
                         parts.Add($"\"{field.Name}\": {text}");
                 }
             }
-            return "{ " + string.Join(", ", parts.ToArray()) + " }";
+            return parts;
         }
 
         /// <summary>書き換えられない値 (本編の画像・部品への参照) は null。</summary>
@@ -61,19 +63,22 @@ namespace LoMScenarioAddon
             {
                 case null:
                 case UnityEngine.Object _:
+                case UnityEngine.Events.UnityEventBase _:
                     return null;
                 case bool b:
                     return b ? "true" : "false";
                 case string _:
                 case Enum _:
                     return "\"" + value.ToString().Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-                case IFormattable number:
+                case IFormattable number when value.GetType().IsPrimitive:
                     return number.ToString(null, CultureInfo.InvariantCulture);
                 case IList list:
                     var items = list.Cast<object>().Select(Json).ToArray();
                     return items.Contains(null) ? null : "[" + string.Join(", ", items) + "]";
                 default:
-                    return value.GetType().IsDefined(typeof(SerializableAttribute), false) ? Describe(value) : null;
+                    // 構造体は位置や色 (x, y, z など)
+                    bool nested = value.GetType().IsValueType || value.GetType().IsDefined(typeof(SerializableAttribute), false);
+                    return nested && Fields(value).Count > 0 ? Describe(value) : null;
             }
         }
 

@@ -264,10 +264,15 @@ namespace LoMScenarioAddon
         /// <summary>条件を「成立なら 1、不成立なら 0」の値にする。</summary>
         private static StatValueReference ConditionValue(ConditionResultItem item)
         {
+            return ConditionValue(ConditionData(item));
+        }
+
+        internal static ConditionResultData ConditionData(ConditionResultItem item)
+        {
             var data = ScriptableObject.CreateInstance<ConditionResultData>();
             data.hideFlags = HideFlags.DontUnloadUnusedAsset;
             CharacterRegistry.SetField(data, "_items", new List<ConditionResultItem> { item });
-            return ConditionValue(data);
+            return data;
         }
 
         private static StatValueReference ConditionValue(ConditionResultData data)
@@ -471,12 +476,16 @@ namespace LoMScenarioAddon
             return player != null ? Developments(player).FirstOrDefault(x => x.Key == key) : null;
         }
 
-        /// <summary>本編の開発項目 (鍛造と毒)。</summary>
+        /// <summary>開発項目 (鍛造と毒)。足したものも入る。</summary>
         internal static IEnumerable<UpgradeItemData> Developments(PlayerStatManagerData player)
         {
+            return DevelopmentLists(player).SelectMany(c => c.List).Where(x => x != null);
+        }
+
+        internal static IEnumerable<UpgradeItemCollectionData> DevelopmentLists(PlayerStatManagerData player)
+        {
             return new[] { WeaponUpgradesField, PoisonUpgradesField }
-                .Select(f => f.GetValue(player) as UpgradeItemCollectionData)
-                .Where(c => c != null).SelectMany(c => c.List).Where(x => x != null);
+                .Select(f => f.GetValue(player) as UpgradeItemCollectionData).Where(c => c != null);
         }
 
         private static StatValueReference FlagValue(string name, List<string> errors, string where = null)

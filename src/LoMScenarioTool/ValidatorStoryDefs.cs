@@ -154,7 +154,8 @@ namespace LoMScenarioTool
                     break;
                 case "development":
                 case "development_level":
-                    Unknown(where, "開発項目", id, "development");
+                    if (!_m.Developments.Any(d => d.Id == id))
+                        Unknown(where, "開発項目", id, "development");
                     break;
                 case "achievement":
                     if (!_m.Achievements.Contains(id))

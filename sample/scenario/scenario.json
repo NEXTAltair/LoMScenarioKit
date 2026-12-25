@@ -159,6 +159,35 @@
     { "id": "lsa_tea", "kind": "misc", "cost": 20 },
     { "id": "lsa_letter", "kind": "special" }
   ],
+  "developments": [
+    {
+      "id": "lsa_blade",
+      "base": "Melee_10",
+      "points": [5, 10, 15, 20, 25],
+      "cost": 40,
+      "sect_level": 1,
+      "effects": { "attack": 30, "attack_dice": 10, "battle_damage": [30, 35, 40, 50, 60], "battle_critical": 0.2 },
+      "from": [
+        { "id": "Melee_01", "level": 3, "when": { "items": [ { "left": { "flag": "lsa_met" }, "op": "=", "right": 1 } ] } }
+      ]
+    },
+    {
+      "id": "lsa_tea_roast",
+      "base": "Medi_01",
+      "points": [10],
+      "from": [ { "id": "Medi_01" } ],
+      "gives": [ { "id": "lsa_tea", "count": 3 } ]
+    }
+  ],
+  "battle_skills": [
+    {
+      "id": "lsa_skill_slash",
+      "base": "player_1",
+      "cooldown": 4,
+      "when": { "items": [ { "left": { "development_level": "lsa_blade" }, "op": ">=", "right": 3 } ] }
+    },
+    { "id": "lsa_skill_shadow", "base": "sister1_1", "count": 5, "set": { "_damage": 30, "_castRadius": 3 } }
+  ],
   "achievements": [ "lsa_ach_tea" ],
   "missions": [
     {

@@ -90,6 +90,9 @@ internal static class Program
             else if (!Accepts(Unwrap(parameter.ParameterType), Unwrap(same.ParameterType)))
                 Problems.Add($"{where}: 引数 '{parameter.Name}' の型が違う ({same.ParameterType.Name})");
         }
+        // ___ の後ろは、割り込む先のクラスのフィールドの名前
+        foreach (var parameter in patch.Parameters.Where(p => p.Name.StartsWith("___")))
+            CheckMember(where, target.DeclaringType, parameter.Name.Substring("___".Length), false, Unwrap(parameter.ParameterType), true);
         var result = patch.Parameters.FirstOrDefault(p => p.Name == "__result");
         if (result != null && !Accepts(Unwrap(result.ParameterType), target.ReturnType))
             Problems.Add($"{where}: 戻り値の型が違う ({target.ReturnType.Name})");

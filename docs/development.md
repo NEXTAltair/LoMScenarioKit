@@ -30,6 +30,8 @@
 | `StoryTextKeys.cs` | 既読判定のため、シナリオの `say("本文")` を読み込み時にキー付き (`GetStoryText`) へ変換し、本文をテキスト表に登録する |
 | `Books.cs` | 秘笈。本編の秘笈を複製して `ItemDatabase.Books` に登録し、レベルデータと能力値加成 (「〜加成_秘笈」への変換データ) を組み立てる |
 | `Talents.cs` | 天賦。本編の天賦を複製して `PlayerStatManagerData.Talents` に登録する |
+| `Developments.cs` | 鍛冶場・錬丹房の開発項目。本編の項目を複製して一覧に足す。上がる数値は、本編が合計を求めるところ (`StatConvertCollectionData.GetSummary`) で加える |
+| `BattleSkills.cs` | 集団戦の技能。本編の技能を、動きの部品 (`BattleSkillController`) ごと複製して一覧に足す |
 | `SocialInheritance.cs` | 周回の引き継ぎ「繼承人際」に追加キャラの行を足す (`FateBonusPanel.InitSocial`) |
 | `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足す。追加キャラなら敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
 | `DuelEvents.cs` | 決闘の途中のイベント。本編の決闘イベント (`CombatEventData`) の動作として自前のクラスを渡すので、割り込みは使わない |
@@ -151,6 +153,12 @@ dotnet run --project tests/GameMembers -c Release -- src/LoMScenarioAddon/bin/Re
 dotnet run --project tests/DuelEvents -c Release -- "$LOM_GAME_DIR"
 ```
 
+開発項目で上がる数値の合計と、開発項目・集団戦の技能を使っているときのセーブの書き換えも、同じように確かめられます。
+
+```bash
+dotnet run --project tests/Growth -c Release -- "$LOM_GAME_DIR"
+```
+
 HarmonyX による割り込みと `__state` の後片付けは、導入済みの BepInEx の DLL を参照する別のテストで確認できます。`LOM_GAME_DIR` を設定してビルドし、生成した exe を Windows の .NET Framework 4.7.2 以降で実行してください。ゲーム本体は起動しません。
 
 ```powershell
@@ -189,7 +197,7 @@ dotnet build tests/AssistantCompatibility -c Release -p:GameDir="J:\path\to\Lege
 .\tests\AssistantCompatibility\bin\Release\AssistantCompatibility.exe "J:\path\to\LegendOfMortal" ".\src\LoMScenarioAddon\bin\Release\LoMScenarioAddon.dll"
 ```
 
-## 圧縮音源と動画の再生（2.5.04 の開発中）
+## 圧縮音源と動画の再生（2.5.04）
 
 ゲームは Unity の音声出力を切っていて、音はすべて Wwise から出る。Wwise の圧縮形式 (Vorbis など) の SoundBank を作るには Wwise のツールが要るので、ogg と mp3 は 16bit PCM に展開してから、wav と同じ形の SoundBank にする。
 
@@ -198,6 +206,14 @@ dotnet build tests/AssistantCompatibility -c Release -p:GameDir="J:\path\to\Lege
 ゲームに付属する Mono で3分のステレオ音源を展開すると、ogg は約1.0秒、mp3 は約2.2秒かかった。そのまま読むとゲームが止まるので、展開と SoundBank の組み立ては別のスレッドで行い、メインスレッドでは Wwise への読み込みだけをする。曲と環境音は、シナリオの Lua に名前が出てきた時点で読み込みを始める。本編が先に鳴らそうとした場合は、読み込みが終わったところで、まだその曲のままなら鳴らし直す。
 
 動画は、本編の `CgVideoPanel` と同じ `VideoPlayer` にファイルを直接渡して再生する。本編の処理は、再生の終わりの合図が来るまで待ち続ける。再生できない動画でシナリオが止まらないように、自前の動画では、準備に15秒かかるか、再生が10秒進まなければ、理由をログに出して先へ進む。
+
+## 開発項目と集団戦の技能（2.5.04）
+
+本編は、開発項目で上がる数値を、数値の種類ごとの一覧 (`StatConvertCollectionData`) を合計して求める。集団戦の一覧は集団戦の画面と一緒に読み込まれ、その読み込みの途中で使われる。後から一覧に足しても間に合わないので、合計を求める処理の結果に、足した項目の分を加えている。どの種類の一覧かは、入っている本編の項目の部品で見分ける。
+
+集団戦の数値の一部は、本編が持つ段階ごとの表を引くのに使われ、表に無い段階になるとエラーで止まる。そのため、合計が表の範囲を超えないように上限を設けた。
+
+セーブには、使っている開発項目と、選んでいる技能の ID が書かれる。本編は知らない ID を読むとエラーで止まるので、保存するときに、元にした本編の項目を使っている形と、空いている技の枠に書き換える。何を使っていたかは、本編が読み飛ばす行に残し、読み込んだ後に戻す。本編が開発項目を読む `PlayerStatManagerData.Load` には LOMAssistant が割り込んでいるので、戻す処理は、そのすぐ後に呼ばれる `ItemDatabase.Load` の後に置いた。
 
 ## Lua 判定の共有（2.5.02）
 
@@ -274,5 +290,6 @@ Lua 本文は従来どおり開始時にファイルから読む。次の読み�
 ## 未着手
 
 - 集団戦 (Battle) への追加キャラの登場 (敵が門派単位のアニメーション部品で組まれているため見送り)
+- 新しい動きを持つ武器・集団戦の技能
 
 配布スクリプトは、そのビルドのプロジェクトソースと MoonSharp 2.0.0 のソースを ZIP に同梱する。MoonSharp ソースの取得にはネットワーク接続が必要。ライセンスの適用範囲は [ライセンスと再配布](licensing.md) を参照。

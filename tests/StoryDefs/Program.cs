@@ -27,6 +27,7 @@ internal static class Program
             CheckManifest();
             CheckDice();
             CheckDuels();
+            CheckGrowth();
             CheckValidator();
             CheckReference();
             Console.WriteLine($"Story definition checks passed: {_checks}");
@@ -381,6 +382,84 @@ internal static class Program
         })
             Check(text.Contains(expected), $"duel mistake is reported: {expected}\n{text}");
         Check(!text.Contains("効果 (scenario.json の effects) 'L1'"), "a talent that shows its level refers to <effect>_1");
+    }
+
+    // ---- 開発項目と集団戦の技能 ----
+
+    private static void CheckGrowth()
+    {
+        var m = Load(@"{ ""developments"": [
+                { ""id"": ""d1"", ""base"": ""Melee_10"", ""points"": [10, 20, 30], ""cost"": 5, ""sect_level"": 9,
+                  ""effects"": { ""attack"": 30, ""battle_poison"": [1, 2, 9], ""block"": [1, 2], ""speed"": 1, ""health"": -5 },
+                  ""from"": [ { ""id"": ""Melee_01"", ""level"": 5 }, { ""level"": 1 } ], ""gives"": [ { ""id"": ""4101"" }, { ""id"": ""4102"", ""count"": 3 } ] },
+                { ""id"": ""d2"", ""base"": ""Medi_01"", ""points"": [1] },
+                { ""id"": ""d3"", ""base"": ""d1"", ""points"": [1] },
+                { ""id"": ""d4"", ""base"": ""Melee_10"", ""points"": [] },
+                { ""id"": ""d5"", ""base"": ""Melee_10"", ""points"": [1, ""2""] },
+                { ""id"": ""d6"", ""base"": ""Melee_10"", ""points"": [1, 0] } ],
+            ""battle_skills"": [
+                { ""id"": ""s1"", ""base"": ""girl4"", ""cooldown"": 2.5, ""count"": 99, ""set"": { ""_damage"": 7 } },
+                { ""id"": ""s2"", ""base"": ""girl4"" }, { ""id"": ""s3"" } ] }", out var warnings);
+        Check(string.Join(",", m.Developments.Select(d => d.Id)) == "d1,d2" && string.Join(",", m.BattleSkills.Select(s => s.Id)) == "s1,s2", "invalid developments and skills are dropped");
+        var first = m.Developments[0];
+        Check(first.Points.SequenceEqual(new[] { 10, 20, 30 }) && first.Cost == 5 && first.SectLevel == 5, "development numbers");
+        Check(string.Join(",", first.Effects.Keys) == "attack,battle_poison" && first.Effects["attack"].SequenceEqual(new[] { 30.0 }), "unknown effects, wrong level counts and negative values are dropped");
+        Check(first.Effects["battle_poison"].SequenceEqual(new[] { 1.0, 2.0, 6.0 }), "values over the game's tables are lowered");
+        Check(first.From.Count == 1 && first.From[0].Level == 5 && first.Gives["4101"] == 1 && first.Gives["4102"] == 3, "where it comes from and what it gives");
+        var second = m.Developments[1];
+        Check(second.Effects == null && second.Gives == null && second.Cost == null && second.SectLevel == null, "omitted parts follow the base");
+        Check(m.BattleSkills[0].Cooldown == 2.5 && m.BattleSkills[0].Count == 20 && m.BattleSkills[1].Cooldown == null && m.BattleSkills[1].Count == null, "skill numbers");
+        Check(warnings.Count == 10, "each mistake has a warning: " + string.Join("\n", warnings));
+
+        // 公式の項目の中身が分かれば、base に無い数値や、届かないレベルまで確かめられる
+        string dir = Path.Combine(_root, "reference-growth");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ReferenceFiles.NamesFile), string.Join("\n",
+            @"development,Melee_01,,""{ """"points"""": [1, 2], """"effects"""": { """"battle_damage"""": [1, 2] } }""",
+            @"development,Melee_30,,""{ """"points"""": [1, 2], """"effects"""": { """"attack"""": [1, 2] } }""",
+            @"development,Ball_01,,""{ """"points"""": [1, 2], """"effects"""": { } }""",
+            @"development,Medi_01,,""{ """"points"""": [15], """"effects"""": { } }""",
+            @"battle_skill,girl4,,""{ """"cooldown"""": 8, """"count"""": 1, """"set"""": { """"_damage"""": 10 } }""",
+            @"battle_skill,girl9,,", "misc,4101,,"));
+        var files = new Dictionary<string, string>
+        {
+            ["story/my_a.lua"] = "luamanager.SwapUpgradeItem(\"my_lua\", 2)\nluamanager.SetPlayerBattleSkill(\"my_learned\", 1)\nlsa.development_level(\"my_ok\")\nmainui.DisplayMessage(\"M_Add_Misc_my_pill\")",
+            ["text.ja.csv"] = string.Join("\n", new[] { "my_ok", "my_lua" }.SelectMany(id => new[] { $"Equip/Name/{id},a", $"Equip/Desc/{id},a" })
+                .Concat(new[] { "my_learned", "my_when" }.SelectMany(id => new[] { $"BattleSkill/Name/{id},a", $"BattleSkill/Desc/{id},a" }))
+                .Concat(new[] { "Misc/Title/my_pill,a", "Misc/Name/my_pill,a", "Misc/Desc/my_pill,a" })),
+        };
+        const string valid = @"{ ""items"": [ { ""id"": ""my_pill"", ""base"": ""4101"" } ],
+            ""conditions"": { ""my_c"": { ""items"": [ { ""left"": { ""development"": ""my_ok"" }, ""op"": ""="", ""right"": 1 } ] } },
+            ""developments"": [
+                { ""id"": ""my_ok"", ""base"": ""Melee_01"", ""points"": [1, 2, 3], ""effects"": { ""battle_damage"": 50, ""attack"": 10 }, ""gives"": [ { ""id"": ""my_pill"" } ],
+                  ""from"": [ { ""id"": ""Melee_01"", ""level"": 2 }, { ""id"": ""my_lua"", ""level"": 1, ""when"": { ""items"": [ { ""left"": { ""condition"": ""my_c"" }, ""op"": ""="", ""right"": 0 } ] } } ] },
+                { ""id"": ""my_lua"", ""base"": ""Melee_30"", ""points"": [1] } ],
+            ""battle_skills"": [ { ""id"": ""my_learned"", ""base"": ""girl4"", ""set"": { ""_damage"": 20 } },
+                { ""id"": ""my_when"", ""base"": ""girl9"", ""set"": { ""_anything"": 1 }, ""when"": { ""items"": [ { ""left"": { ""development_level"": ""my_ok"" }, ""op"": "">="", ""right"": 2 } ] } } ] }";
+        var report = Validate("growth-valid", valid, files, Reference.Load(dir));
+        string text = Messages(report);
+        Check(report.Count(Level.Error) == 0 && report.Count(Level.Warning) == 0, "correct developments and skills are accepted:\n" + text);
+
+        report = Validate("growth-wrong", @"{ ""developments"": [
+                { ""id"": ""my_kind"", ""base"": ""Melee_01"", ""points"": [1], ""effects"": { ""battle_range"": 0 }, ""from"": [ { ""id"": ""Ball_01"" }, { ""id"": ""my_kind"" }, { ""id"": ""Melee_01"", ""level"": 3 } ] },
+                { ""id"": ""my_base"", ""base"": ""Melee_30"", ""points"": [1], ""effects"": { ""battle_damage"": 1 }, ""gives"": [ { ""id"": ""my_none"" } ] },
+                { ""id"": ""my_pill"", ""base"": ""Medi_01"", ""points"": [1], ""effects"": { ""attack"": 1 }, ""from"": [ { ""id"": ""Medi_01"", ""level"": 1 }, { ""id"": ""my_pill"" } ] },
+                { ""id"": ""my_when"", ""base"": ""Melee_01"", ""points"": [1], ""from"": [ { ""id"": ""my_base"", ""level"": 2, ""when"": { ""items"": [ { ""left"": { ""condition"": ""C_001"" }, ""op"": ""="", ""right"": 1 } ] } } ] } ],
+            ""battle_skills"": [ { ""id"": ""my_skill"", ""base"": ""girl4"", ""set"": { ""_damge"": 1 } }, { ""id"": ""girl9"", ""base"": ""girl5"", ""when"": { } } ] }",
+            new Dictionary<string, string> { ["story/my_a.lua"] = "luamanager.SwapUpgradeItem(\"my_kind\")\nluamanager.SetBattleSkillActive(\"my_skil\", 1)", ["developments/other.png"] = "" }, Reference.Load(dir));
+        text = Messages(report);
+        Check(text.Contains("developments.my_kind.effects.battle_range: 武器そのものの数値で、武器の項目には無い (使えるのは 拋射)") && text.Contains("0 だと、どの敵にも当たらない"), "effects of another kind of weapon:\n" + text);
+        Check(text.Contains("from[0]: 'Ball_01' は拋射で、base の 'Melee_01' (武器) と種類が違う") && text.Contains("from[1]: 自分自身からは進めない")
+              && text.Contains("from[2]: 'Melee_01' のレベルは 2 までなので、level 3 には届かない"), "impossible sources:\n" + text);
+        Check(text.Contains("base の 'Melee_30' にこの数値が無い") && text.Contains("雑物 (scenario.json の items) 'my_none'"), "what the base does not have:\n" + text);
+        Check(text.Contains("developments.my_base: 手に入れる方法が無い") && !text.Contains("developments.my_kind: 手に入れる方法が無い"), "unreachable developments");
+        Check(text.Contains("developments.my_pill.from[0]: 'Medi_01' は煉丹の項目で、最大のレベルになると 0 に戻る") && text.Contains("developments.my_pill.effects: 煉丹の項目は"), "medicines go back to level 0:\n" + text);
+        Check(text.Contains("from[0]: 'my_base' のレベルは 1 までなので") && text.Contains("条件 'C_001' が scenario.json の conditions に無い"), "own sources and their conditions");
+        Check(text.Contains("'_damge' という値は無い (あるのは _damage)") && text.Contains("battle_skills.my_skill: 覚える方法が無い") && text.Contains("本編に同じ ID の技能がある")
+              && text.Contains("base の技能 'girl5' は本編にも無い"), "skill mistakes:\n" + text);
+        Check(text.Contains("SwapUpgradeItem の 2 番目に") && text.Contains("集団戦の技能 (scenario.json の battle_skills) 'my_skil'"), "Lua calls");
+        Check(text.Contains("developments/other.png: どこからも使われていない"), "unused pictures");
+        Check(text.Contains("テキスト 'Equip/Name/my_kind' が無い") && text.Contains("テキスト 'BattleSkill/Desc/my_skill' が無い"), "missing texts");
     }
 
     private static void CheckReference()

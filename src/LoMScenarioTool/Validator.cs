@@ -51,6 +51,7 @@ namespace LoMScenarioTool
             CheckStoryDefs();
             CheckDuels();
             CheckLua();
+            CheckGrowth();
             CheckTalentsEffectsBooks();
             CheckLibrary();
             CheckImages();
@@ -92,7 +93,8 @@ namespace LoMScenarioTool
             var ids = _m.Characters.Select(c => c.Id)
                 .Concat(_m.Flags.Select(f => f.Id)).Concat(_m.Talents.Select(t => t.Id)).Concat(_m.Books.Select(b => b.Id))
                 .Concat(_m.Effects.Select(e => e.Key)).Concat(_m.Duels.Select(d => d.Id)).Concat(_m.Endings.Select(e => e.Id))
-                .Concat(_m.Items.Select(i => i.Id)).Concat(_m.Dice.Select(d => d.Id)).Concat(_m.Patches.Select(p => p.Id)).Concat(_m.Missions.Select(m => m.Id))
+                .Concat(_m.Items.Select(i => i.Id)).Concat(_m.Developments.Select(d => d.Id)).Concat(_m.BattleSkills.Select(s => s.Id))
+                .Concat(_m.Dice.Select(d => d.Id)).Concat(_m.Patches.Select(p => p.Id)).Concat(_m.Missions.Select(m => m.Id))
                 .Concat(_m.Deaths).Concat(_m.Cgs).Concat(_m.Achievements).Concat(StoryNames());
             return new HashSet<string>(ids.Where(id => id != null && id.IndexOf('_') > 0).Select(id => id.Substring(0, id.IndexOf('_') + 1)));
         }
@@ -319,7 +321,8 @@ namespace LoMScenarioTool
         // 本編の Lua の呼び出しのうち、名前 (文字列) を渡すもの
         private static readonly Regex CallPattern = new Regex(
             @"\b(characters\.(?:LoadCharacterAsset|Get|GetPortrait|LoadCharacterPortrait)|flowcharts\.LoadView|mainui\.(?:Show(?:Big|Item)?Picture|DisplayMessage|DisplayItemMessage)|" +
-            @"cgpanel\.Open|cgvideopanel\.Open|mainui\.ShowMap|endgamepanel\.Open|luamanager\.(?:ChangeScene|SetNextScript|SetCurrentStoryScript|SetTempScript|Play(?:Music|Sound|EnvSound)|GetStoryText)|" +
+            @"cgpanel\.Open|cgvideopanel\.Open|mainui\.ShowMap|endgamepanel\.Open|luamanager\.(?:ChangeScene|SetNextScript|SetCurrentStoryScript|SetTempScript|Play(?:Music|Sound|EnvSound)|GetStoryText|" +
+            @"(?:Swap|Restore)UpgradeItem|SetPlayerBattleSkill|SetBattleSkill(?:Active|Level))|" +
             @"statmodifymanager\.(?:AddTalent|(?:Add|Remove)(?:Book|Misc|Special)|Character|SetFlag|AddFlag|AddStory|AddAchievementLib)|" +
             @"checkpointmanager\.(?:Condition|Switch)|lsa\.\w+)\s*\(([^()]*)\)");
 
@@ -467,7 +470,8 @@ namespace LoMScenarioTool
                         Unknown(where, "イベント CG", a0);
                     break;
                 case "mainui.DisplayMessage":
-                    if (!HasText("Story/" + a0) && !(a0.StartsWith("M_Add_Book_") && _m.Books.Any(b => "M_Add_Book_" + b.Id == a0)))
+                    // 自前の秘笈と雑物の入手の表示は、文が無ければ名前から作られる
+                    if (!HasText("Story/" + a0) && _m.Books.All(b => "M_Add_Book_" + b.Id != a0) && _m.Items.All(i => i.Special || "M_Add_Misc_" + i.Id != a0))
                         Unknown(where, "テキスト Story/", a0);
                     break;
                 case "cgpanel.Open":
@@ -543,6 +547,20 @@ namespace LoMScenarioTool
                     break;
                 case "statmodifymanager.AddStory":
                     RequireText(where, "LegendInfo/" + a0);
+                    break;
+                case "luamanager.SwapUpgradeItem":
+                    _swapped.Add(a0);
+                    CheckValueId(where, "development", a0);
+                    if (call.Args.Count < 2)
+                        _r.Error(where, "luamanager.SwapUpgradeItem の 2 番目に、持たせたときのレベルを書く");
+                    break;
+                case "luamanager.RestoreUpgradeItem":
+                    CheckValueId(where, "development", a0);
+                    break;
+                case "luamanager.SetPlayerBattleSkill":
+                case "luamanager.SetBattleSkillActive":
+                case "luamanager.SetBattleSkillLevel":
+                    SkillCall(where, a0);
                     break;
                 case "checkpointmanager.Condition":
                     if (!_m.Endings.Any(e => e.ConditionName == a0))
@@ -666,7 +684,7 @@ namespace LoMScenarioTool
             foreach (var dir in Directory.Exists(chars) ? Directory.GetDirectories(chars) : new string[0])
                 if (!IsOwnCharacter(Path.GetFileName(dir)))
                     _r.Info("characters/" + Path.GetFileName(dir), "scenario.json の characters に無いキャラのフォルダ (使われない)");
-            foreach (var folder in new[] { "books", "items", "achievements", "endings", "cgs", "pictures", "backgrounds" })
+            foreach (var folder in new[] { "books", "items", "developments", "battle_skills", "achievements", "endings", "cgs", "pictures", "backgrounds" })
                 foreach (var path in Files(folder, "*.png").Where(p => !_usedFiles.Contains(p)))
                     _r.Info($"{folder}/{Path.GetFileName(path)}", "どこからも使われていない");
         }

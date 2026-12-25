@@ -7,7 +7,7 @@ namespace LoMScenarioAddon.Shared
     /// <summary>手元に書き出した公式データ (プラグインの設定 ExportReference) の置き場所。プラグインが書き、検査ツールが読む。</summary>
     internal static class ReferenceFiles
     {
-        /// <summary>公式の名前の一覧。1行に「種類,ID,名前,開発者の覚え書き」。</summary>
+        /// <summary>公式の名前の一覧。1行に「種類,ID,名前,覚え書き」。</summary>
         public const string NamesFile = "names.csv";
         /// <summary>決闘の画面にしか無い公式の名前の一覧。書き方は NamesFile と同じ。</summary>
         public const string DuelNamesFile = "names_duel.csv";
