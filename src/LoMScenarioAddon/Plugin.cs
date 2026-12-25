@@ -18,7 +18,7 @@ namespace LoMScenarioAddon
     /// <summary>
     /// scenario/ フォルダのシナリオを本体に差し込む。キャラ定義は scenario.json から読む。
     /// </summary>
-    [BepInPlugin("lom.scenarioaddon", "LoMScenarioAddon", "2.5.03")]
+    [BepInPlugin("lom.scenarioaddon", "LoMScenarioAddon", "2.5.04")]
     [BepInDependency("LOMAssistant", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
@@ -89,6 +89,8 @@ namespace LoMScenarioAddon
             harmony.PatchAll(typeof(Visits));
             harmony.PatchAll(typeof(Missions));
             harmony.PatchAll(typeof(Books));
+            harmony.PatchAll(typeof(Developments));
+            harmony.PatchAll(typeof(BattleSkills));
             Patches.PatchBinarizerStoryRedirect(harmony);
             AssistantCompatibility.Patch(harmony);
             Log.LogInfo($"loaded scenario '{Manifest.Title ?? Manifest.Id ?? "(untitled)"}' with {Manifest.Characters.Count} character(s). " +

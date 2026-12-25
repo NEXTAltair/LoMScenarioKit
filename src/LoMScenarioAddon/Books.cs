@@ -143,7 +143,7 @@ namespace LoMScenarioAddon
                 converter.hideFlags = HideFlags.DontUnloadUnusedAsset;
                 CharacterRegistry.SetField(converter, "_book", book);
                 CharacterRegistry.SetField(converter, "_relationStat", Reference(MartialLevelupStatType.角色數值, "_stat", stat));
-                CharacterRegistry.SetField(converter, "_curve", TableCurve(pair.Value));
+                CharacterRegistry.SetField(converter, "_curve", TableCurve(0, pair.Value.Select(v => (double)v).ToList()));
                 collection.List.Add(converter);
                 converters.Add(converter);
             }
@@ -151,13 +151,13 @@ namespace LoMScenarioAddon
             Plugin.Log.LogInfo($"book '{def.Id}': bonus [{string.Join(", ", def.Bonus.Select(p => p.Key + "=" + string.Join("/", p.Value)))}]");
         }
 
-        /// <summary>(0,0) と (i/N, values[i-1]) を結ぶ折れ線。各点の傾きを前後の区間に合わせ、区間内も直線になるようにする。</summary>
-        private static AnimationCurve TableCurve(List<int> values)
+        /// <summary>(0, start) と (i/N, values[i-1]) を結ぶ折れ線。各点の傾きを前後の区間に合わせ、区間内も直線になるようにする。</summary>
+        internal static AnimationCurve TableCurve(float start, IList<double> values)
         {
             int n = values.Count;
-            var points = new List<Vector2> { Vector2.zero };
+            var points = new List<Vector2> { new Vector2(0, start) };
             for (int i = 0; i < n; i++)
-                points.Add(new Vector2((float)(i + 1) / n, values[i]));
+                points.Add(new Vector2((float)(i + 1) / n, (float)values[i]));
             var keys = new Keyframe[points.Count];
             for (int i = 0; i < points.Count; i++)
             {

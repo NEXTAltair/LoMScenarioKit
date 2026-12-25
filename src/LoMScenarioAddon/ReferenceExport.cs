@@ -120,7 +120,8 @@ namespace LoMScenarioAddon
             table.Add("book", items.Books.List, x => x.Id, x => x.GetNameKey());
             table.Add("misc", items.Miscs.List, x => x.Id, x => x.GetNameKey());
             table.Add("special", items.Special.List, x => x.Id, x => x.GetNameKey());
-            table.Add("development", PositionEvents.Developments(player), x => x.Key, x => "Equip/Name/" + x.Key);
+            table.Add("development", PositionEvents.Developments(player), x => x.Key, x => x.GetNameKey(), Developments.Describe);
+            table.Add("battle_skill", BattleSkills.Official(player).List, x => x.Key, x => x.GetNameKey(), BattleSkills.Describe);
             table.Add("flag", MissionManagerData.Instance.FlagsCollection.SelectMany(c => c.List), x => x.name, null);
             table.Add("achievement", library.Achievement.List, x => x.name, x => x.GetTitleKey());
             table.Add("ending", library.EndGame.List, x => x.name, x => x.GetTitleKey());
@@ -167,7 +168,8 @@ namespace LoMScenarioAddon
             var m = Plugin.Manifest;
             return id.StartsWith("lsa_done_", StringComparison.Ordinal) || m.Duels.Any(d => d.WonFlag == id)
                 || m.Characters.Any(c => c.Id == id) || m.Flags.Any(f => f.Id == id) || m.Talents.Any(t => t.Id == id) || m.Books.Any(b => b.Id == id)
-                || m.Items.Any(i => i.Id == id) || m.Dice.Any(d => d.Id == id) || m.Endings.Any(e => e.Id == id)
+                || m.Items.Any(i => i.Id == id) || m.Developments.Any(d => d.Id == id) || m.BattleSkills.Any(s => s.Id == id)
+                || m.Dice.Any(d => d.Id == id) || m.Endings.Any(e => e.Id == id)
                 || m.Achievements.Contains(id) || m.Deaths.Contains(id) || m.Cgs.Contains(id);
         }
 

@@ -52,6 +52,18 @@ Special/Title/lsa_letter,客人の手紙
 Special/Name/lsa_letter,客人の手紙
 Special/Desc/lsa_letter,"客人から届いた短い手紙。
 （LoMScenarioAddon の試作の貴重品）"
+Equip/Name/lsa_blade,旅人の小太刀
+Equip/Desc/lsa_blade,"客人の刀をまねて打った小太刀。
+レベル3まで鍛えると、集団戦の技「居合の一閃」を使える。
+（LoMScenarioAddon の試作の武器）"
+Equip/Name/lsa_tea_roast,茶葉の焙煎
+Equip/Desc/lsa_tea_roast,"客人に教わったやり方で茶葉を焙じる。
+仕上げるたびに「客人の茶葉」が3つ手に入る。
+（LoMScenarioAddon の試作の煉丹）"
+BattleSkill/Name/lsa_skill_slash,居合の一閃
+BattleSkill/Desc/lsa_skill_slash,その場で前方を二度斬る。
+BattleSkill/Name/lsa_skill_shadow,影分身の乱舞
+BattleSkill/Desc/lsa_skill_shadow,小師妹の分身が五人現れ、近くの敵を攻撃する。
 DiceHeader/lsa_tea_brew,茶をいれる
 CombatTalking/lsa_test_spar_start,腕前を見せてもらおうか。
 Library/Title/lsa_ach_tea,茶のたしなみ

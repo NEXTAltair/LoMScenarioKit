@@ -25,6 +25,8 @@ scenario/
   patches/<名前>.lua              公式シナリオの途中に入れる Lua (patches)
   lib/<名前>.lua                  複数のシナリオで使い回す Lua (--@include)
   items/<ID>.png                  雑物・貴重品の絵 312x300
+  developments/<ID>.png           開発項目の絵 520x520
+  battle_skills/<ID>.png          集団戦の技能の絵 66x172
   achievements/<キー>.png         風雲史の絵 256x256
 ```
 
@@ -636,6 +638,122 @@ runwait(mainui.HideMap())
 - 持っている数は、条件の `{ "misc": "<id>" }` か Lua の `lsa.misc("<id>")` で読む。
 - アドオンを外した状態でセーブを読むと、足した品は無視される。
 
+### developments (鍛冶場・錬丹房の開発項目)
+
+鍛冶場の武器・暗器・罠・防具と、錬丹房の毒・薬を足す。本編の項目を複製し、名前・絵・レベル・上がる数値を差し替える。開発と強化の画面・費用・セーブは本編の処理。
+
+```json
+"developments": [
+  {
+    "id": "lsa_blade",
+    "base": "Melee_10",
+    "points": [5, 10, 15, 20, 25],
+    "cost": 40,
+    "sect_level": 1,
+    "effects": { "attack": 30, "attack_dice": 10, "battle_damage": [30, 35, 40, 50, 60], "battle_critical": 0.2 },
+    "from": [
+      { "id": "Melee_01", "level": 3, "when": { "items": [ { "left": { "flag": "lsa_met" }, "op": "=", "right": 1 } ] } }
+    ]
+  },
+  {
+    "id": "lsa_tea_roast",
+    "base": "Medi_01",
+    "points": [10],
+    "from": [ { "id": "Medi_01" } ],
+    "gives": [ { "id": "lsa_tea", "count": 3 } ]
+  }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 項目の ID |
+| `base` | 複製元の本編の項目の ID。種類 (毒術 `Poison_…`、煉丹 `Medi_…`、平射 `Knife_…`、拋射 `Ball_…`、陷阱 `Trap_…`、武器 `Melee_…`、防具 `Cloth_…`) と、集団戦での武器の見た目と動きは `base` と同じになる |
+| `points` | レベルごとに必要な点数の並び。並べた数がレベルの最大になる |
+| `cost` | 1点あたりの費用。省略すると `base` のまま |
+| `sect_level` | 必要な門派規模 (1〜5)。省略すると `base` のまま |
+| `effects` | 上がる数値 (下の表)。省略すると `base` のまま。書くと、書いた数値だけが上がる |
+| `from` | どの項目から開発できるか。`id` は本編の項目か `developments` で足した項目、`level` はその項目に必要なレベル (既定 0)、`when` は条件 |
+| `gives` | レベルが最大になったときにもらえる雑物の `id` と数 `count` (既定 1)。省略すると `base` のまま |
+
+`effects` に書ける数値と、本編の項目が最大のレベルで持つ値の範囲:
+
+| 名前 | 上がるもの | 本編の範囲 |
+|---|---|---|
+| `attack` / `attack_dice` | 決闘の捅人のダメージ / 骰子 | 10〜100 / 5〜40 |
+| `weapon` / `weapon_dice` / `weapon_hit` | 決闘の暗器のダメージ / 骰子 / 命中 | 10〜80 / 10〜20 / 8〜25 |
+| `poison` / `paralysis` | 決闘の血毒 / 神経毒 | 20〜50 / 20〜40 |
+| `poison_resist` / `paralysis_resist` | 決闘の抗毒 / 抗麻 | 15〜35 |
+| `block` / `health` | 決闘の備揍で減らすダメージ / 体力 | 25〜70 / 300〜500 |
+| `battle_damage` / `battle_critical` | 集団戦の武器のダメージ / 会心率 (1 で 100%) | 10〜120 / 0.1〜0.6 |
+| `battle_range` | 集団戦の拋射の範囲 | 1.5〜1.7 |
+| `battle_status` | 集団戦の平射・拋射で付く異常状態の種類の数 (2 まで) | 1〜2 |
+| `battle_poison` / `battle_paralysis` | 集団戦で敵に付ける中毒 / 麻痺の強さ (6 まで) | 2〜3 |
+| `battle_poison_resist` / `battle_paralysis_resist` | 集団戦の抗毒 / 抗麻 (5 まで) | 2〜3 |
+| `battle_health` / `battle_regen` | 集団戦の体力 / 1秒ごとの回復 | 50〜200 / 3 |
+| `battle_defence` / `battle_dodge` / `battle_reflect` | 集団戦の防御 (6 まで) / 回避 (5 まで) / 反射 (5 まで) | 2〜5 |
+| `battle_speed` | 集団戦の移動の速さ (0.5 で 1.5倍) | 0.5〜0.6 |
+
+- 数値を1つだけ書くと、最大レベルでその値になり、途中のレベルは一定の幅で増える。`[30, 35, 40, 50, 60]` のように `points` と同じ数だけ並べると、レベルごとの値を決められる。
+- `battle_damage`・`battle_critical`・`battle_range`・`battle_status` は武器そのものの数値で、その武器を使っている間の攻撃にだけ使われる。`base` の項目が同じ数値を持っている場合だけ書ける。レベル0での値は `base` と同じ。
+- それ以外の数値は、本編の項目で上がる分に足される。「まで」と書いた数値は、合計がそこで止まる。
+- 名前と説明は `Equip/Name/<id>`・`Equip/Desc/<id>`、絵は `developments/<id>.png` (公式 520x520)。絵が無ければ `base` の絵を使う。
+
+開発の画面では、`from` に書いた項目を使っているときに、次に進める項目として並ぶ。開発すると、本編と同じく前の項目はレベル0に戻り、使った点数と費用の9割が返る。足した項目から `from` の項目へは、いつでも戻れる。`when` が成り立たない間は、絵が黒い影になり、名前も隠れる。
+
+煉丹の項目は、最大のレベルになると0に戻るので、何度でも作れて、そのたびに `gives` の雑物をもらえる。ほかの種類では、最大のレベルになったときにもらえる。
+
+Lua から持たせることもできる。`from` を書かない項目は、この方法でだけ使える。
+
+```lua
+luamanager.SwapUpgradeItem("lsa_blade", 3)   -- 今の武器の代わりに、レベル3で持たせる (レベルは必ず書く)
+luamanager.RestoreUpgradeItem("lsa_blade")   -- 前の武器に戻す
+```
+
+足した項目を使っているセーブを、アドオンやシナリオを外した状態で読むと、代わりに `base` の項目を使っている状態になる。
+
+### battle_skills (集団戦の技能)
+
+集団戦で使う技を足す。本編の技能を複製し、名前・絵・待ち時間・数値を差し替える。技の動きと、技を出すキャラの絵は複製元のもの。
+
+```json
+"battle_skills": [
+  {
+    "id": "lsa_skill_slash",
+    "base": "player_1",
+    "cooldown": 4,
+    "when": { "items": [ { "left": { "development_level": "lsa_blade" }, "op": ">=", "right": 3 } ] }
+  },
+  { "id": "lsa_skill_shadow", "base": "sister1_1", "count": 5, "set": { "_damage": 30, "_castRadius": 3 } }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 技能の ID。本編の技能と同じ ID は使えない |
+| `base` | 複製元の本編の技能の ID (例: `player_1` 主人公がその場で二度攻撃する技、`sister1_1` 小師妹の分身が敵を攻撃する技) |
+| `cooldown` | もう一度使えるまでの秒数。省略すると `base` のまま |
+| `count` | 一度に続けて出す数 (1〜20)。省略すると `base` のまま |
+| `when` | 技を覚える条件。省略した技は、Lua で覚えさせる |
+| `set` | 技の数値の上書き。例の `_damage` はダメージ、`_castRadius` は攻撃が届く半径 |
+
+- 名前と説明は `BattleSkill/Name/<id>`・`BattleSkill/Desc/<id>`、絵は `battle_skills/<id>.png` (公式 66x172)。絵が無ければ `base` の絵を使う。
+- `set` で変えられる数値は技能ごとに違い、ダメージを変えられない技能もある。[公式データの書き出し](#公式データの書き出し-exportreference) で、技能ごとの項目と本編の値を調べられる。
+- 大師兄の技 (`brother1`) を複製しても、画面いっぱいに出る本編の演出は付かない。
+- `when` を書いた技は、集団戦の前に条件が成り立っていれば、4つある技の枠へ自動で入る。枠が埋まっていれば、準備の画面で入れ替えて使う。
+- 足した技を選んでいるセーブを、アドオンやシナリオを外した状態で読むと、その枠は空きになる。
+
+自分のシナリオから集団戦を始めるときは、本編と同じ順に書く。
+
+```lua
+luamanager.ResetBattleSkill()                             -- 枠を空にして、条件が成り立つ技だけを入れ直す
+luamanager.SetPlayerBattleSkill("lsa_skill_shadow", 1)    -- when の無い技を覚えさせて、空いている枠に入れる
+luamanager.SetCurrentStoryScript("lsa_test_battle_after") -- 終わった後に流すシナリオ
+luamanager.ChangeScene("Battle", "5003_01", "Story")      -- 5003_01 は本編の集団戦 (茶館の前のけんか)
+```
+
+枠に入れずに、準備の画面で選べるようにするだけなら、`luamanager.SetBattleSkillActive("<id>", 1)` と書く。どちらも、`ResetBattleSkill` より前に書くと取り消される。
+
 ### achievements (風雲史)
 
 講經堂の風雲史に項目を足す。
@@ -753,9 +871,10 @@ say("うまい。")
 - 条件の書き方 (`logic`・`op`・値の種類・日付)、条件が自分自身を参照していないか
 - 決闘のイベントで指定した絵・シナリオ・フラグ・効果・話し手の顔の絵の有無、`end` の後に書いた項目
 - Lua の構文 (ゲームと同じ MoonSharp で読む)
-- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・動画・声・地図の地点・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
+- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・動画・声・地図の地点・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・開発項目・集団戦の技能・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
 - サイコロ判定の範囲の抜け、決して出ない結果、Lua に書いた文の数
-- 必要なテキスト (名前・肩書き・紹介・天賦・秘笈・効果・持ち物・サイコロの見出し・図鑑) が既定の言語にあるか、CSV の重複・カンマの入れ忘れ
+- 開発項目と集団戦の技能の、`base` に無い数値、種類の違う項目や届かないレベルを書いた `from`、手に入れる方法・覚える方法の抜け
+- 必要なテキスト (名前・肩書き・紹介・天賦・秘笈・効果・持ち物・開発項目・集団戦の技能・サイコロの見出し・図鑑) が既定の言語にあるか、CSV の重複・カンマの入れ忘れ
 - 画像の大きさ (本編と違えば警告)、PNG として読めるか
 - 音源 (wav・ogg・mp3) が読めるか、展開後の大きさ。動画の形式と、音が入ったままになっていないか
 - 使われていないファイル
@@ -770,7 +889,7 @@ say("うまい。")
 
 1. ゲームを終了して、`BepInEx/config/lom.scenarioaddon.cfg` の `[Debug]` で `ExportReference = true` にする。
 2. ゲームを起動し、セーブを読んで会話の画面に入る。書き出しが終わると、設定は `false` に戻る。
-3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。公式キャラの表情・動画・地図の地点の名前も入る。
+3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。公式キャラの表情・動画・地図の地点の名前も入る。開発項目 (`development`) と集団戦の技能 (`battle_skill`) の覚え書きには、本編の値が `developments`・`battle_skills` と同じ書き方で入る。
 
 決闘の設定は決闘の画面にしかないので、別の設定で書き出す。`ExportDuelReference = true` にして決闘を始めると、同じフォルダに `names_duel.csv` ができる。入るのは、本編の決闘 (`duel`)・敵 (`enemy`)・決闘に顔の絵があるキャラ (`duel_character`)・決闘の背景 (`duel_background`)・効果 (`effect`)・効果の部品 (`effect_unit`) の名前。効果の部品の覚え書きには、`set` で書き換えられる項目と今の値が入る。
 

@@ -98,7 +98,7 @@ namespace LoMScenarioTool
             var m = validator.Manifest;
             if (m != null)
                 Console.WriteLine($"「{m.Title ?? m.Id ?? "(無題)"}」 キャラ {m.Characters.Count} / イベント {m.Events.Count} / 訪問 {m.Visits.Count} / エンディング {m.Endings.Count} / 決闘 {m.Duels.Count} / 天賦 {m.Talents.Count} / 秘笈 {m.Books.Count} / 効果 {m.Effects.Count}" +
-                                  $" / 差し込み {m.Patches.Count} / 分岐 {m.Switches.Count} / サイコロ {m.Dice.Count} / 持ち物 {m.Items.Count} / 自動イベント {m.Missions.Count} / 風雲史 {m.Achievements.Count}" +
+                                  $" / 差し込み {m.Patches.Count} / 分岐 {m.Switches.Count} / サイコロ {m.Dice.Count} / 持ち物 {m.Items.Count} / 自動イベント {m.Missions.Count} / 風雲史 {m.Achievements.Count} / 開発項目 {m.Developments.Count} / 集団戦の技能 {m.BattleSkills.Count}" +
                                   (validator.AudioBytes > 0 ? $" / 音 {validator.AudioBytes / 1024.0 / 1024:F1}MB" : ""));
             Console.WriteLine();
 

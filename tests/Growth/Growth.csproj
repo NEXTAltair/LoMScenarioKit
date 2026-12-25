@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 開発項目の効果の合計と、開発項目・集団戦の技能を使っている間のセーブの書き換え。ゲームの DLL の型だけを使い、ゲーム (Unity) は起動しない -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/LoMScenarioAddon/Developments.cs" Link="Developments.cs" />
+    <Compile Include="../../src/LoMScenarioAddon/BattleSkills.cs" Link="BattleSkills.cs" />
+    <Compile Include="../../src/Shared/*.cs" LinkBase="Shared" />
+    <Reference Include="0Harmony"><HintPath>$(BepInExCoreDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mortal.Battle"><HintPath>$(ManagedDir)/Mortal.Battle.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mortal.Core"><HintPath>$(ManagedDir)/Mortal.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="OBB.Framework"><HintPath>$(ManagedDir)/OBB.Framework.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Target Name="CheckGameDirectory" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(ManagedDir)/Mortal.Battle.dll')" Text="-p:GameDir または LOM_GAME_DIR で、ゲームの場所を指定してください。" />
+  </Target>
+</Project>

@@ -44,6 +44,7 @@ talk[7] = "talk+（試験）本編の曲に切り替える+0+0"
 talk[8] = "talk+（試験）茶をいれてみる+0+0"
 talk[9] = "talk+（試験）三師兄と手合わせする+0+0"
 talk[10] = "talk+（試験）画面と音の見本を見る+0+0"
+talk[11] = "talk+（試験）集団戦で技を試す+0+0"
 local choice = choose(talk)
 menudialogs.Talk.SetActive(false)
 
@@ -106,6 +107,9 @@ elseif choice == 9 then
 elseif choice == 10 then
 	-- 続きは別のシナリオ (story/lsa_test_media.lua) に書いてある
 	luamanager.SetNextScript("lsa_test_media")
+	luamanager.Init()
+elseif choice == 11 then
+	luamanager.SetNextScript("lsa_test_battle")
 	luamanager.Init()
 elseif choice == 4 then
 	-- 差し替えた本来の行動 (裏山なら薪割り・修練のメニュー) へ
