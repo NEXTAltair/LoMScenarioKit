@@ -2,7 +2,8 @@
 // GPL-3.0-only with the repository game-linking exception; upstream portions retain MIT.
 use anyhow::{bail, Context, Result};
 use lom_core::{
-    codegen, load_json, localization, package, project::Project, stable_json, validate,
+    codegen, load_json, localization, package, project::Project, review::Actor, stable_json,
+    validate,
 };
 use serde_json::json;
 use std::{env, fs, path::PathBuf};
@@ -10,8 +11,12 @@ mod agent;
 
 fn run() -> Result<i32> {
     let mut args: Vec<String> = env::args().skip(1).collect();
+    // Same protocol; the entry point decides whether a change is recorded as agent or human.
     if args.first().is_some_and(|s| s == "agent") {
-        return Ok(agent::run(&args[1..]));
+        return Ok(agent::run(&args[1..], Actor::Agent));
+    }
+    if args.first().is_some_and(|s| s == "human") {
+        return Ok(agent::run(&args[1..], Actor::Human));
     }
     if args.is_empty() || args.iter().any(|s| s == "--help" || s == "-h") {
         println!(concat!("lomc ", env!("CARGO_PKG_VERSION"), " — Rust 活侠传剧情工具\n\n用法: lomc <check|build|compile|pack|inspect|new-story> <路径> [-o 输出] [--json] [--locale chs|cht|ja|ko]\n水印: lomc detect-watermark <图片> [--json]\n      lomc detect-watermark-video <视频> [--ffmpeg 路径] [--interval 秒] [--max-frames 数量] [--json]\n\ncheck 校验剧情；build/compile 生成 Lua；pack 生成 v3 .lommod；inspect 验证完整性与源码/Lua一致性。\n扩展: analyze/test/statistics/preflight <项目> [--profile editing|release]\n      release <项目> -o <输出目录>\n      migrate <JSON> [--kind story|manifest|content]\n      content-inspect/content-import <.lomcontent> [--library 目录]\n      author <请求.json> [-o 输出.json]\n      edit <story.json> --operations <操作数组.json> [-o 输出.json]"));

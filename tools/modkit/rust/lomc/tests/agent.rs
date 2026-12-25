@@ -8,8 +8,14 @@ use std::{
 };
 
 fn agent(command: &str, root: &Path, input: Value, exit: i32) -> Value {
+    call("agent", command, root, input, exit)
+}
+fn human(command: &str, root: &Path, input: Value, exit: i32) -> Value {
+    call("human", command, root, input, exit)
+}
+fn call(entry: &str, command: &str, root: &Path, input: Value, exit: i32) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_lomc"))
-        .args(["agent", command, "--project"])
+        .args([entry, command, "--project"])
         .arg(root)
         .args(["--input", "-"])
         .stdin(Stdio::piped())
@@ -318,4 +324,57 @@ fn renaming_localized_nodes_preserves_all_locale_catalogs() {
         assert!(catalog.get("say1.text").is_none());
         assert!(catalog.get("choice1.options.0.text").is_none());
     }
+}
+
+#[test]
+fn human_entry_records_the_author_and_saves_comments_with_the_chapter() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("web");
+    let init = agent("init", &root, json!({}), 0);
+    let mut document = init["data"]["document"].clone();
+    document["stories"]["main"]["nodes"][0]["text"] = json!("作者が画面で書いた台詞");
+    // A request field cannot change who is recorded as the author.
+    let saved = human(
+        "save",
+        &root,
+        json!({"revision":init["data"]["revision"],"document":document,"actor":"agent",
+            "comments":[{"story":"main","node":"say1","text":"〔演出〕扉が開く"}]}),
+        0,
+    );
+    assert_eq!(saved["next_actions"][0]["argv"][1], "human");
+    let id = saved["data"]["result"]["comments"][0].clone();
+    human(
+        "comment",
+        &root,
+        json!({"revision":saved["data"]["revision"],"story":"main","node":"say1","text":"語尾を直したい"}),
+        0,
+    );
+    let history = agent("history", &root, json!({}), 0);
+    let rows = history["data"]["result"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["actor"], "human");
+    assert_eq!(rows[1]["actor"], "human");
+    assert_eq!(rows[1]["name"], "作者");
+    assert_eq!(rows[2]["actor"], "agent");
+    let read = agent("comments", &root, json!({"story":"main"}), 0);
+    let comments = read["data"]["result"]["comments"].as_array().unwrap();
+    assert_eq!(comments.len(), 2);
+    assert_eq!(comments[0]["id"], id);
+    assert_eq!(comments[0]["actor"], "human");
+    assert_eq!(comments[0]["quote"], "作者が画面で書いた台詞");
+    // The chapter and its comments are one save: a bad target leaves both unchanged.
+    let before = agent("checkout", &root, json!({}), 0);
+    let mut next = before["data"]["document"].clone();
+    next["stories"]["main"]["title"] = json!("保存されない題名");
+    human(
+        "save",
+        &root,
+        json!({"revision":before["data"]["revision"],"document":next,
+            "comments":[{"story":"main","node":"missing","text":"対象がない"}]}),
+        1,
+    );
+    assert_eq!(
+        agent("checkout", &root, json!({}), 0)["data"],
+        before["data"]
+    );
 }
