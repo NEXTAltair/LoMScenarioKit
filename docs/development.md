@@ -13,9 +13,10 @@
 | `src/LoMScenarioAddon.Patcher/` | プリロードパッチャー。起動前に `Mortal.Core.RelationshipStatType` へ ID を足す（メモリ上のみ。DLL ファイルは変更しない） |
 | `src/LoMScenarioAddon/` | プラグイン本体 |
 | `src/Logging/` | パッチャーとプラグインだけで共有する専用ファイル出力と設定。制作ツールからは参照しない |
-| `src/Shared/` | パッチャーとプラグインが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`) と、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
+| `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
+| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator.cs`・`ValidatorStoryDefs.cs`)、書き出した公式データの読み取り (`Reference.cs`)、配布用 zip の作成 (`Packer.cs`) |
 | `sample/scenario/` | 試作キャラ `lsa_test`・`lsa_test2` の定義・テキスト・仮画像・登場シナリオ |
-| `tools/make_placeholders.py` | 仮画像の生成スクリプト (Pillow) |
+| `tools/make_placeholders.py` など `tools/make_*_placeholder.py` | 仮画像の生成スクリプト (Pillow) |
 
 プラグイン本体の中身:
 
@@ -29,7 +30,7 @@
 | `Talents.cs` | 天賦。本編の天賦を複製して `PlayerStatManagerData.Talents` に登録する |
 | `SocialInheritance.cs` | 周回の引き継ぎ「繼承人際」に追加キャラの行を足す (`FateBonusPanel.InitSocial`) |
 | `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足し、敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
-| `Endings.cs` | エンディング。本編の分岐シナリオ `ch8_6_3_2` の Switch 直前に自前ルートの判定を差し込む。講經堂のカード (`LibraryItemData`) を汗青書・奪命譜・結局CG に登録する |
+| `Endings.cs` | エンディング。本編の分岐シナリオ `ch8_6_3_2` の Switch 直前に入れる自前ルートの判定を作る (差し込みは `StoryPatches.cs`)。講經堂のカード (`LibraryItemData`) を汗青書・奪命譜・結局CG・風雲史に登録する |
 | `StoryPictures.cs` | イベント CG。`StoryPicture.Show`/`Hide` で `pictures/*.png` を本編と同じ演出で出す |
 | `StoryBackgrounds.cs` | 背景読み込みコルーチンの実行直前に自前画像をキャッシュへ補充する。言語変更でキャッシュが消えても再表示できる |
 | `StoryResolutionScope.cs` | 1回の Lua 読み込みで行った自作シナリオの判定を Binarizer 互換処理と共有する。完了・例外時に破棄し、入れ子では親の判定に戻す |
@@ -37,6 +38,12 @@
 | `Visits.cs` | 通常行動の `PositionController.ExecuteActivityAction` を包み、行動回数の更新後、シーン遷移前に行き先を訪問シナリオへ差し替える |
 | `AssistantCompatibility.cs` | LOMAssistantの候補一覧・Luaプレビュー・確認用キーを任意連携。DLLへの必須参照や他MODの設定変更は行わない |
 | `ScenarioConditions.cs` | `conditions` を Lua の `checkpointmanager.Condition(名前)` で判定できるようにする |
+| `StoryPatches.cs` | `patches`。シナリオを始めるときに公式の本文を読み、目印の行に差し込んで流す。構文が崩れる差し込みだけを外す |
+| `Missions.cs` | `missions`。始まる任務が無く、本編が自由行動の画面へ移る直前 (`SceneController.LoadFree`) に、日付と条件がそろった自動イベントを始める |
+| `Checkpoints.cs` | `switches` と `dice`。分岐は本編の `CheckPointManager.Switch` の前に調べ、サイコロは本編と同じデータを組み立てて一覧に足す |
+| `Items.cs` | `items`。雑物・貴重品を `ItemDatabase` に登録する |
+| `LuaApi.cs` | Lua の表 `lsa`。条件の値の読み取りと、サイコロ判定の画面の手順 |
+| `ReferenceExport.cs` | 設定 `ExportReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
 | `StoryCharacters.cs` | 会話シーン用のキャラ定義 (`StoryCharacterData`) を作り、立ち絵を Addressables を通さずに渡す。逆向きの絵があれば向きに応じて差し替える (`PortraitController.Show` / `SetupPortrait`) |
 | `ScenarioContent.cs` | `scenario/` の背景 (`backgrounds/*.png`、`StoryBackgrounds` から供給) ・テキスト (`text.ja.csv`)・画像 (PNG → Sprite)・シナリオ (`story/*.lua`、毎回読み直す) を読む |
 | `Plugin.cs` | 起動処理と試作用のキー操作 |
@@ -106,6 +113,18 @@ Lua 判定の共有は、ゲーム DLL なしで実行できる回帰テスト�
 
 ```bash
 dotnet run --project tests/StoryResolution -c Release
+```
+
+`scenario.json` の読み取り、公式シナリオへの差し込み、検査ツールの判定も、ゲーム DLL なしで検査できます。
+
+```bash
+dotnet run --project tests/StoryDefs -c Release
+```
+
+プラグインは、本編の非公開のフィールドや割り込む先のメソッドを名前で指定しています。名前の間違いやゲームの更新による変更はビルドでは分からないので、導入済みのゲームの DLL と突き合わせます。プラグインを先にビルドしてください。ゲームは起動しません。
+
+```bash
+dotnet run --project tests/GameMembers -c Release -- src/LoMScenarioAddon/bin/Release/LoMScenarioAddon.dll "$LOM_GAME_DIR"
 ```
 
 HarmonyX による割り込みと `__state` の後片付けは、導入済みの BepInEx の DLL を参照する別のテストで確認できます。`LOM_GAME_DIR` を設定してビルドし、生成した exe を Windows の .NET Framework 4.7.2 以降で実行してください。ゲーム本体は起動しません。

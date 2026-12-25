@@ -5,11 +5,19 @@
 ## 公開前の確認手順
 
 1. `LICENSE`、ゲーム連携の追加許諾、`licenses/` とサンプルの表示を確認する。適用範囲は [ライセンスと再配布](licensing.md) を参照。
-2. `python3 -m unittest discover -s tests -v` で配布処理の失敗時の停止・既存ファイルの退避を確認する。
+2. `python3 -m unittest discover -s tests -v` で配布処理の失敗時の停止・既存ファイルの退避を確認する。`tests/StoryDefs` と `tests/GameMembers` など、[開発メモのビルド](development.md#ビルド) にある他のテストも実行する。
 3. `LOM_GAME_DIR` を指定して配布スクリプトを実行する。ビルド・サンプル検査が成功したことを確認する。
 4. ZIP を別フォルダへ展開し、DLL・シナリオ・説明書・ライセンスが揃い、ゲーム DLL や他 MOD が混入していないことを確認する。
 5. Windows のゲーム環境で下の実機確認を行い、ゲームの版・BepInEx の版・結果を記録する。
 6. 公開する Git 履歴にゲーム内部資料や認証情報が含まれないことを確認する。
+
+## 2026-12-25 の確認状況（2.5.04 の開発中・物語とデータ）
+
+- 確認に使ったゲームは Steam Build ID `27412509`、LOMAssistant は 3.10.0。
+- 追加した項目は `patches`・`switches`・`dice`・`items`・`missions`・`achievements`、条件の値、秘笈の `requires`、Lua の `lsa`、`--@include`、公式データの書き出し。
+- ゲームを起動せずに確認したこと: Release ビルドは警告0・エラー0。サンプルの検査はエラー0・警告0で、公式シナリオ `food_menu_001` の本文に実際に差し込んだ結果も Lua として正しい。`tests/StoryDefs` と、本編のフィールドとメソッドを照合する `tests/GameMembers` が成功。既存のテストも成功した。
+- `tests/AssistantCompatibility` で、割り込む先が LOMAssistant と重なっていないことを確認した。
+- 実ゲームでは、追加した項目のどれもまだ動かしていない。画面の表示・セーブとロード・公式データの書き出しは未確認。
 
 ## 2026-10-22 の確認状況（2.5.03・LoMアシスタント連携）
 

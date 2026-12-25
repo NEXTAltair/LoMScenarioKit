@@ -4,12 +4,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using LoMScenarioAddon.Shared;
 
 namespace LoMScenarioTool
 {
     /// <summary>
     /// LoMScenarioAddon のシナリオを作る人向けの道具。
-    ///   LoMScenarioTool check [scenario フォルダ] [--info]      … 検査
+    ///   LoMScenarioTool check [scenario フォルダ] [--info] [--reference 書き出した公式データ]      … 検査
     ///   LoMScenarioTool pack  [scenario フォルダ] [--out x.zip] [--bepinex BepInEx フォルダ] [--force] … 検査して配布用 zip を作る
     /// フォルダを exe にドラッグ＆ドロップすると check。引数なしなら、近くの scenario フォルダを探して check。
     /// </summary>
@@ -56,6 +57,7 @@ namespace LoMScenarioTool
             bool force = Take(rest, "--force");
             string output = TakeValue(rest, "--out");
             string bepInEx = TakeValue(rest, "--bepinex");
+            string referenceDir = TakeValue(rest, "--reference");
             if (rest.Any(a => a.StartsWith("--")))
             {
                 Console.WriteLine("知らないオプション: " + string.Join(" ", rest.Where(a => a.StartsWith("--"))));
@@ -82,11 +84,21 @@ namespace LoMScenarioTool
             Console.WriteLine($"検査: {dir}");
             Console.WriteLine();
             var report = new Report();
-            var validator = new Validator(dir, report);
+            string found = bepInEx ?? Packer.FindBepInEx(dir);
+            var reference = Reference.Load(referenceDir ?? (found != null ? ReferenceFiles.Folder(found) : null));
+            if (referenceDir != null && reference == null)
+            {
+                Console.WriteLine($"公式データが無い: {Path.Combine(referenceDir, ReferenceFiles.NamesFile)}");
+                return 2;
+            }
+            if (reference != null)
+                Console.WriteLine("書き出した公式データを使って、公式シナリオの目印と公式の名前も確かめる");
+            var validator = new Validator(dir, report, reference);
             validator.Run();
             var m = validator.Manifest;
             if (m != null)
                 Console.WriteLine($"「{m.Title ?? m.Id ?? "(無題)"}」 キャラ {m.Characters.Count} / イベント {m.Events.Count} / 訪問 {m.Visits.Count} / エンディング {m.Endings.Count} / 決闘 {m.Duels.Count} / 天賦 {m.Talents.Count} / 秘笈 {m.Books.Count} / 効果 {m.Effects.Count}" +
+                                  $" / 差し込み {m.Patches.Count} / 分岐 {m.Switches.Count} / サイコロ {m.Dice.Count} / 持ち物 {m.Items.Count} / 自動イベント {m.Missions.Count} / 風雲史 {m.Achievements.Count}" +
                                   (validator.AudioBytes > 0 ? $" / 音 {validator.AudioBytes / 1024.0 / 1024:F1}MB" : ""));
             Console.WriteLine();
 
@@ -102,7 +114,7 @@ namespace LoMScenarioTool
                 Console.WriteLine("エラーがあるので zip は作らない (--force で無視して作る)");
                 return 1;
             }
-            bepInEx = bepInEx ?? Packer.FindBepInEx(dir);
+            bepInEx = found;
             if (bepInEx == null)
             {
                 report.Error("pack", "LoMScenarioAddon を入れた BepInEx フォルダが分からない (--bepinex で指定する)");
@@ -155,8 +167,9 @@ namespace LoMScenarioTool
         private static void Usage()
         {
             Console.WriteLine("使い方:");
-            Console.WriteLine("  LoMScenarioTool check [scenario フォルダ] [--info]");
+            Console.WriteLine("  LoMScenarioTool check [scenario フォルダ] [--info] [--reference フォルダ]");
             Console.WriteLine("      scenario フォルダを検査する (--info で念のための情報も出す)");
+            Console.WriteLine("      公式データの書き出し (設定 ExportReference) があれば、公式シナリオの目印と公式の名前も確かめる");
             Console.WriteLine("  LoMScenarioTool pack [scenario フォルダ] [--out 名前.zip] [--bepinex BepInEx フォルダ] [--force]");
             Console.WriteLine("      検査して、ゲームのフォルダに上書きで展開できる配布用 zip を作る");
             Console.WriteLine("  フォルダを exe にドラッグ＆ドロップすると check。");

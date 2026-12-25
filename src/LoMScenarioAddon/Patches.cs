@@ -43,6 +43,10 @@ namespace LoMScenarioAddon
         {
             __state = _binarizerStoryRedirectPatched ? new StoryResolutionScope(__instance) : null;
             string name = __instance.ScriptName;
+            var env = (Fungus.LuaEnvironment)LuaEnvironmentField.GetValue(__instance);
+            LuaApi.Install(env);
+            Plugin.Content?.ReloadTexts();
+            Plugin.OnStoryScene(CheckPointManager.Instance);
             // 訪問シナリオから本来の行動へ: 差し替えたシナリオ名に戻して本編 (と Binarizer) に任せる
             if (name == Visits.DefaultActivityAlias)
             {
@@ -65,7 +69,6 @@ namespace LoMScenarioAddon
             }
             if (ev != null)
                 PositionEvents.MarkStarted(ev);
-            var env = (Fungus.LuaEnvironment)LuaEnvironmentField.GetValue(__instance);
             var fn = env.LoadLuaFunction(code, name + ".LuaScript");
             env.RunLuaFunction(fn, runAsCoroutine: true);
             Plugin.Log.LogInfo(ev != null ? $"story: {story} started by event '{ev.Id}' ({name})" : $"story: {story} started from scenario/story");
@@ -88,6 +91,29 @@ namespace LoMScenarioAddon
                 return true;
             __result = result;
             return false;
+        }
+
+        /// <summary>
+        /// Lua の checkpointmanager.Switch(名前)。scenario.json の switches で成立したものがあれば、その番号を返す。
+        /// 同じメソッドに割り込む MOD (Binarizer など) より後に動かし、こちらの結果を最後に残す。
+        /// </summary>
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.Last)]
+        [HarmonyPatch(typeof(CheckPointManager), nameof(CheckPointManager.Switch))]
+        private static bool SwitchPrefix(CheckPointManager __instance, string name, ref int __result)
+        {
+            if (!Checkpoints.TrySwitch(__instance, name, out var result))
+                return true;
+            __result = result;
+            return false;
+        }
+
+        /// <summary>サイコロ判定の直前に、scenario.json の dice を本編の一覧へ足す。</summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(CheckPointManager), nameof(CheckPointManager.Dice))]
+        private static void DicePrefix(CheckPointManager __instance, string name)
+        {
+            Checkpoints.EnsureDice(__instance, name);
         }
 
         [HarmonyPostfix]
@@ -167,8 +193,8 @@ namespace LoMScenarioAddon
             code = null;
             if (string.IsNullOrEmpty(name) || Plugin.Content == null)
                 return false;
-            // 本編のエンディング分岐シナリオには自前エンディングの判定を差し込む
-            if (Endings.TryGetPatchedScript(name, out code))
+            // 公式シナリオへの差し込み (patches と endings)
+            if (StoryPatches.TryGetPatchedScript(name, out code))
                 return true;
             ev = PositionEvents.MatchScript(name);
             if (ev != null)
@@ -184,7 +210,7 @@ namespace LoMScenarioAddon
         {
             if (string.IsNullOrEmpty(name) || Plugin.Content == null)
                 return false;
-            if (Endings.TryGetPatchedScript(name, out _))
+            if (StoryPatches.IsTarget(name))
                 return true;
             var ev = PositionEvents.MatchScript(name);
             return Plugin.Content.HasStory(ev != null ? ev.Story : name);

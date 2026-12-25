@@ -26,6 +26,7 @@ namespace LoMScenarioAddon
         private readonly Dictionary<string, Dictionary<string, string>> _textsByLang = new Dictionary<string, Dictionary<string, string>>();
         // 実行時に作ったテキスト (台詞の自動キー、決闘の台詞)。言語の区別なし。
         private readonly Dictionary<string, string> _runtimeTexts = new Dictionary<string, string>();
+        private readonly Dictionary<string, System.DateTime> _textTimes = new Dictionary<string, System.DateTime>();
         private readonly Dictionary<string, CharacterImages> _images = new Dictionary<string, CharacterImages>();
         private readonly Dictionary<string, Sprite> _portraits = new Dictionary<string, Sprite>();
         private string _defaultLanguage = "ja";
@@ -49,16 +50,39 @@ namespace LoMScenarioAddon
                 Plugin.Log.LogWarning($"scenario folder not found: {dir}");
                 return content;
             }
-            foreach (var path in Directory.GetFiles(dir, "text.*.csv"))
-            {
-                string name = Path.GetFileNameWithoutExtension(path); // text.ja
-                string lang = name.Substring("text.".Length);
-                content.LoadTexts(lang, path);
-            }
+            content.ReloadTexts();
             if (!content._textsByLang.ContainsKey(content._defaultLanguage))
                 Plugin.Log.LogWarning($"text.{content._defaultLanguage}.csv (default_language) not found");
             Plugin.Log.LogInfo($"languages: [{string.Join(", ", content._textsByLang.Keys)}], default={content._defaultLanguage}, setting={content._languageSetting}");
             return content;
+        }
+
+        /// <summary>
+        /// text.&lt;言語&gt;.csv のうち、まだ読んでいないものと書き換えられたものを読む。
+        /// シナリオを始めるたびに呼ぶので、試作中の文面の書き換えはゲームを起動し直さなくても反映される。
+        /// </summary>
+        public void ReloadTexts()
+        {
+            if (!Directory.Exists(_dir))
+                return;
+            foreach (var path in Directory.GetFiles(_dir, "text.*.csv"))
+            {
+                var written = File.GetLastWriteTimeUtc(path);
+                if (_textTimes.TryGetValue(path, out var known) && known == written)
+                    continue;
+                string name = Path.GetFileNameWithoutExtension(path); // text.ja
+                string lang = name.Substring("text.".Length);
+                try
+                {
+                    LoadTexts(lang, path);
+                    _textTimes[path] = written;
+                }
+                catch (IOException ex)
+                {
+                    // 表計算ソフトなどで開いている間は読めないことがある。前の内容のまま次の機会にやり直す
+                    Plugin.Log.LogWarning($"{Path.GetFileName(path)} could not be read: {ex.Message}");
+                }
+            }
         }
 
         /// <summary>
@@ -160,9 +184,32 @@ namespace LoMScenarioAddon
         /// </summary>
         public bool TryGetStory(string name, out string code)
         {
-            string path = StoryPath(name);
-            code = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
-            return code != null;
+            return TryReadScript("story", name, out code);
+        }
+
+        /// <summary>公式シナリオに差し込む Lua。patches/&lt;名前&gt;.lua。</summary>
+        public bool TryGetPatchCode(string name, out string code)
+        {
+            return TryReadScript("patches", name, out code);
+        }
+
+        /// <summary>Lua を読み、--@include の行を lib/&lt;名前&gt;.lua の中身に置き換える。</summary>
+        private bool TryReadScript(string folder, string name, out string code)
+        {
+            code = ReadScript(folder, name);
+            if (code == null)
+                return false;
+            var errors = new List<string>();
+            code = ScriptIncludes.Expand(code, lib => ReadScript("lib", lib), errors);
+            foreach (var e in errors)
+                Plugin.Log.LogError($"{folder}/{name}.lua: {e}");
+            return true;
+        }
+
+        private string ReadScript(string folder, string name)
+        {
+            string path = Path.Combine(Path.Combine(_dir, folder), name + ".lua");
+            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
         }
 
         public CharacterImages GetCharacterImages(string characterKey)
@@ -262,6 +309,20 @@ namespace LoMScenarioAddon
             return File.Exists(path) ? LoadSprite(path, "book_" + bookId) : null;
         }
 
+        /// <summary>雑物・貴重品の絵。items/&lt;ID&gt;.png (公式は 312x300)。無ければ null。</summary>
+        public Sprite GetItemImage(string itemId)
+        {
+            string path = Path.Combine(Path.Combine(_dir, "items"), itemId + ".png");
+            return File.Exists(path) ? LoadSprite(path, "item_" + itemId) : null;
+        }
+
+        /// <summary>風雲史の絵。achievements/&lt;キー&gt;.png。無ければ null。</summary>
+        public Sprite GetAchievementPicture(string id)
+        {
+            string path = Path.Combine(Path.Combine(_dir, "achievements"), id + ".png");
+            return File.Exists(path) ? LoadSprite(path, "achievement_" + id) : null;
+        }
+
         /// <summary>CG 画面の絵。cgs/&lt;キー&gt;.png (公式は 1100x1080)。</summary>
         public Sprite GetCgPicture(string id)
         {
@@ -331,9 +392,9 @@ namespace LoMScenarioAddon
 
         private void LoadTexts(string lang, string path)
         {
-            if (!_textsByLang.TryGetValue(lang, out var table))
-                _textsByLang[lang] = table = new Dictionary<string, string>();
-            foreach (var row in Csv.Parse(File.ReadAllText(path, Encoding.UTF8)))
+            var rows = Csv.Parse(File.ReadAllText(path, Encoding.UTF8));
+            var table = _textsByLang[lang] = new Dictionary<string, string>();
+            foreach (var row in rows)
             {
                 if (row.Count < 2 || string.IsNullOrEmpty(row[0]) || row[0].StartsWith("#"))
                     continue;

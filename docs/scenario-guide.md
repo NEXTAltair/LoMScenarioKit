@@ -22,7 +22,15 @@ scenario/
     avatar.png                    立ち絵 (約900x1700)。会話シーンの normal を兼ねる
     portraits/<表情>.png          会話シーンの表情差分 (左向きが基準)
     portraits/right/<表情>.png    左右非対称のデザイン用の右向きの絵 (任意)
+  patches/<名前>.lua              公式シナリオの途中に入れる Lua (patches)
+  lib/<名前>.lua                  複数のシナリオで使い回す Lua (--@include)
+  items/<ID>.png                  雑物・貴重品の絵 312x300
+  achievements/<キー>.png         風雲史の絵 256x256
 ```
+
+曲・背景・CG などのフォルダは、下のそれぞれの節に書いてある。
+
+`story/`・`patches/`・`lib/` の Lua と `text.<言語>.csv` は、シナリオを始めるたびに読み直す。ゲームを起動したまま書き換えて、同じシナリオをもう一度流せば反映される。`scenario.json` と画像・音は起動時に読むので、書き換えたらゲームを起動し直す。
 
 ```json
 {
@@ -104,6 +112,26 @@ scenario/
 | `{ "stat": "mental" }` | 主人公の能力値 (`mental` `money` `fame` `charisma` `literacy` など) |
 | `{ "time": "now" }` / `{ "time": [年, 月, 旬] }` | ゲーム内の日付。旬は 1=上旬 2=中旬 3=下旬。ゲームは1年4月上旬から始まる |
 | `{ "random": [最小, 最大] }` | 乱数 |
+| `{ "misc": "雑物ID" }` / `{ "special": "貴重品ID" }` | 持っている数 (本編の品、または `items` で足したもの) |
+| `{ "book": "秘笈ID" }` / `{ "book_level": "秘笈ID" }` | 秘笈を持っている数 / 修練した段階 |
+| `{ "talent": "天賦ID" }` | 天賦のレベル (覚えていなければ 0) |
+| `{ "development": "開発項目" }` / `{ "development_level": "開発項目" }` | 開発済みなら 1、まだなら 0 / 今の段階 |
+| `{ "achievement": "風雲史のキー" }` | 風雲史に記録した回数 (まだなら 0) |
+| `{ "condition": "条件名" }` | 名前付きの条件 (本編のもの、または `conditions`) が成り立てば 1、成り立たなければ 0 |
+
+`items` の中には、同じ形の条件をそのまま入れられる。「A かつ (B または C)」はこう書く。
+
+```json
+"when": {
+  "items": [
+    { "left": { "flag": "lsa_met" }, "op": "=", "right": 1 },
+    { "logic": "OR", "items": [
+      { "left": { "affinity": "lsa_test" }, "op": ">=", "right": 17 },
+      { "left": { "misc": "lsa_tea" }, "op": ">", "right": 0 }
+    ] }
+  ]
+}
+```
 
 書き間違い (存在しないフラグ・キャラ・能力値・場所など) があると、そのイベントだけ無効になり、理由がログに出る。
 
@@ -125,12 +153,70 @@ scenario/
 | `id` | 差し替え定義の ID (events と共通の名前空間) |
 | `position` | `Mall` (正心堂) `Center` (校場) `Alchemy` (煉丹房) `Forge` (鍛冶場) `BackMountain` (後山) `Room1` (弟子房) `Door` (大門) `Study` (講經堂) `Kitchen` (伙房) `Room2` (女弟子房) `Secret` |
 | `story` | 流す `story/<名前>.lua` |
-| `when` | 条件 (events と同じ書き方)。省略すると通常の行動へ進むたびに差し替える |
+| `when` | 条件 (events と同じ書き方)。省略すると通常の行動へ進むたびに差し替える。本編の条件 (`{ "condition": "本編の条件名" }`) は会話の画面でしか読めないので、ここでは使えない。`conditions` で足した条件は使える |
 | `once` | 既定 false。true なら一度きり |
 
 差し替えたシナリオから本来の行動へ進むには `luamanager.SetNextScript("lsa_position_default")` → `luamanager.Init()`。
 
 雑談メニューは本編と同じ書き方: `setmenudialog(menudialogs.Talk)`、選択肢は `"アイコン+文言+0+0"` (アイコン: `talk` `exit` など)、非表示は `"~x"`、`choose(talk)` の戻り値で分岐。例は `sample/scenario/story/lsa_test_visit.lua`。
+
+### missions (日付で始まる自動イベント)
+
+シナリオが終わって自由行動へ移るとき、日付と条件がそろっていれば、自由行動の画面の代わりに `story` を始める。場所をクリックする必要はない。一度だけ起きる。
+
+```json
+"missions": [
+  { "id": "lsa_test_letter", "story": "lsa_test_letter", "from": [2, 1, 1],
+    "when": { "items": [ { "left": { "flag": "lsa_met" }, "op": "=", "right": 1 } ] } }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 自動イベントの ID (events・visits・patches と重ならないもの) |
+| `story` | 始める `story/<名前>.lua`。終わりは本編と同じく `luamanager.ChangeScene("Free", "", "")` |
+| `from` / `to` | `[年, 月, 旬]`。この日付から、この日付まで (両端を含む)。省略した側は制限なし |
+| `when` | 条件 (events と同じ書き方)。省略すると日付だけで決まる |
+
+- 本編の任務が同じ場面で始まるときは、本編を先に進める。自分の自動イベントは、次に自由行動へ移るときに改めて調べる。
+- 決闘の戻り先や章の続きなど、次のシナリオが決まっている移動には割り込まない。
+- 1回の移動で始まるのは1つだけ。複数がそろっていれば、`scenario.json` で上に書いたものから順に起きる。
+- 起きたかどうかはフラグ `lsa_done_<id>` に残る。もう一度起きるようにするには、Lua で `statmodifymanager.SetFlag("lsa_done_<id>", 0)` とする。
+
+### patches (公式シナリオへの差し込み)
+
+公式シナリオの途中に、自作の Lua を入れる。選択肢を足す、台詞を変える、途中から自分のシナリオへ移る、といったことができる。ゲームのファイルは書き換えず、シナリオを始めるときに本文を組み立てる。
+
+```json
+"patches": [
+  { "id": "lsa_tea_option", "script": "food_menu_001",
+    "at": "local choice_talk = choose(talk)", "where": "before", "code": "lsa_tea_option" },
+  { "id": "lsa_tea_choice", "script": "food_menu_001",
+    "at": "if choice_talk == 1 then", "where": "before", "code": "lsa_tea_choice" }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 差し込みの ID (events・visits・missions と重ならないもの) |
+| `script` | 差し込む公式シナリオの名前 |
+| `at` | 差し込む場所の目印。その行に含まれる文字列を書く。大文字・小文字と空白も区別する |
+| `nth` | 目印を含む行がいくつもあるとき、上から何番目か。省略した場合は、1行だけに含まれる文字列でなければならない |
+| `where` | `before` 目印の行の前 (既定) / `after` 後 / `replace` 目印の行と置き換える |
+| `lines` | `replace` で置き換える行数。既定は 1 |
+| `code` | 入れる Lua (`patches/<名前>.lua`) |
+| `story` | `code` の代わりに書く。その場所で公式シナリオを終わりにして、`story/<名前>.lua` へ移る |
+| `when` | 条件 (events と同じ書き方)。成り立たないときは公式のまま進む |
+| `once` | 既定 false。true なら一度きり (フラグ `lsa_done_<id>` で管理) |
+
+- 差し込んだ Lua からは、その行までに公式シナリオが `local` で作った変数をそのまま使える。サンプルの `patches/lsa_tea_option.lua` は、公式の `talk` に選択肢を1つ足している。
+- `before` と `after` の Lua の中で作った `local` は、公式の行からは見えない。
+- 条件も `once` も無い `replace` は、公式の行とそのままつながる。`if` の行だけを差し替えることもできる。`return` で終わらせたいときは `do return end` と書く。
+- `local` で始まる行を `replace` するときは、`when` と `once` を使えない (後ろの公式の行がその変数を使えなくなるため)。
+- 同じ場所にいくつも差し込むと、`scenario.json` に書いた順に並ぶ。
+- 目印は、ゲームの更新で変わることがある。目印が見つからない差し込みと、入れると Lua の構文エラーになる差し込みは外して、残りで公式シナリオを流す。理由はログに出る。
+- `story/<公式と同じ名前>.lua` を置くと、公式シナリオの全体を自分の Lua に置き換えられる。`patches` があれば、その Lua に差し込む。
+- 公式シナリオの本文は、[公式データの書き出し](#公式データの書き出し-exportreference) で手元に用意できる。
 
 ### endings (エンディング)
 
@@ -146,7 +232,7 @@ scenario/
 - `id` はエンディングカードの名前。汗青書の件数と列伝スロットの保存に、この名前で残る。
 - 挿絵は `endings/<id>.png` (公式と同じ 480x700)。題名・本文は `text.ja.csv` の `Library/Title/<id>`・`Library/Desc/<id>`。
 - `story` の中で本編と同じく締める: `statmodifymanager.AddStory("列伝キー")` (本文は `LegendInfo/列伝キー`) → `runwait(endgamepanel.Open("<id>"))` → `luamanager.ChangeScene("Title", "", "")`。例は `sample/scenario/story/lsa_test_ending.lua`。
-- 汗青書の総数 (公式 54) が増え、到達件数に応じた周回特典にも数えられる。自前の実績 (Steam に通知されるもの) は作れない。
+- 汗青書の総数 (公式 54) が増え、到達件数に応じた周回特典にも数えられる。Steam の実績は増やせない。ゲーム内の記録だけなら [風雲史](#achievements-風雲史) に足せる。
 
 確認は設定 `TestStoryName = ch8_6_3_2` にして、自由行動の画面で `TestStoryKey` を押す (本編のエンディング直前の場面が流れ、最後はタイトルに戻る)。
 
@@ -304,8 +390,23 @@ runblock(flowcharts.view, "view")
 | `id` | 秘笈 ID。Lua: `statmodifymanager.AddBook("<id>", 1)` → 入手の表示は本編と同じく別の命令 `mainui.DisplayMessage("M_Add_Book_<id>")` |
 | `base` | 複製元の本編の秘笈 ID (種類・修練画面の振り分けなどを借りる。例: `2001` 刀劍) |
 | `tier` | 階級 1〜5。本編の決まりで、武功系の能力値は「能力値÷25＋1 ≧ 階級」のときだけ上がる |
-| `levels` | レベルごとのデータ。`points` 必要な修練回数、`stats` 能力値の増減 (レベルアップ時に一度だけ)、`talents` 天賦のレベル増減、`affinity` 好感度の増減。修練の条件は付かない |
+| `levels` | レベルごとのデータ。`points` 必要な修練回数、`stats` 能力値の増減 (レベルアップ時に一度だけ)、`talents` 天賦のレベル増減、`affinity` 好感度の増減、`requires` この段階の修練に必要な条件 (下に説明) |
 | `bonus` | 能力値加成 (今のレベルに応じて常にかかる上乗せ)。能力値ごとにレベル1〜最大の値を表で書く。秘笈の画面の「能力値加成」欄にも出る |
+
+修練の条件は、段階ごとに `requires` で付ける。書き方は `when` と同じ。条件は本編の秘笈と同じく修練の画面に出て、満たすまでその段階の修練はできない。
+
+```json
+{ "points": 2, "stats": { "m-sword": 4 },
+  "requires": { "items": [
+    { "left": { "affinity": "lsa_test" }, "op": ">=", "right": 7 },
+    { "logic": "OR", "items": [
+      { "left": { "stat": "literacy" }, "op": ">=", "right": 30 },
+      { "left": { "special": "lsa_letter" }, "op": ">", "right": 0 }
+    ] }
+  ] } }
+```
+
+修練の画面に出せる形に限られるので、`left` は `stat` `affinity` `talent` `book` `misc` `special` のどれか、`right` は数値にする。入れ子にできるのは、上の例のような「かつ」の中の「または」だけ。
 
 - 名前などは `Book/Title|Name|Desc/<id>`、アイコンは `books/<id>.png` (公式 312x300)。入手の表示の文 `Story/M_Add_Book_<id>` を書かなければ、名前から「秘笈《…》を獲得した」を作る。
 - 本編の能力値加成は曲線 (レベル÷最大 の割合で読む) なので、伸びが一定にならないことがある。アドオンは表の値が各レベルでちょうど出る折れ線に直して渡す。
@@ -318,15 +419,126 @@ runblock(flowcharts.view, "view")
 
 追加キャラは、周回の引き継ぎ画面「繼承人際」(天命点で好感度を上げる) に公式25人の後ろへ並ぶ。外すにはキャラの定義に `"inherit": false`。
 
+### items (雑物・貴重品)
+
+所持品を増やす。所持品の画面・入手の表示・セーブは本編の処理。
+
+```json
+"items": [
+  { "id": "lsa_tea", "kind": "misc", "cost": 20 },
+  { "id": "lsa_letter", "kind": "special" }
+]
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 品の ID |
+| `kind` | `misc` 雑物 (既定) / `special` 貴重品 |
+| `base` | 絵と値段を借りる本編の品の ID (同じ種類のもの)。省略すると `items/<id>.png` だけを使う |
+| `cost` | 値段。省略すると `base` の値段、`base` も無ければ 0 |
+
+- 名前などは、雑物なら `Misc/Title|Name|Desc/<id>`、貴重品なら `Special/Title|Name|Desc/<id>`。絵は `items/<id>.png` (公式 312x300)。
+- Lua: 増やすのは `statmodifymanager.AddMisc("<id>", 数)` と `AddSpecial("<id>", 数)`、1つ減らすのは `RemoveMisc("<id>")` と `RemoveSpecial("<id>")`。画面の表示は別の命令で、`mainui.DisplayItemMessage("misc", "add", "<id>")` と書く (貴重品なら `"special"`、手放したときは `"remove"`)。
+- 持っている数は、条件の `{ "misc": "<id>" }` か Lua の `lsa.misc("<id>")` で読む。
+- アドオンを外した状態でセーブを読むと、足した品は無視される。
+
+### achievements (風雲史)
+
+講經堂の風雲史に項目を足す。
+
+```json
+"achievements": [ "lsa_ach_tea" ]
+```
+
+- 題名・本文は `Library/Title/<キー>`・`Library/Desc/<キー>`、絵は `achievements/<キー>.png` (公式 256x256)。
+- Lua: `runwait(statmodifymanager.AddAchievementLib("<キー>"))`。画面の表示は初めてのときだけ出る。
+- ゲーム内の記録だけで、Steam の実績には出ない。
+
 ### conditions (名前付きの条件)
 
-Lua には好感度を読む関数が無いので、好感度などによる分岐は条件に名前を付けて `checkpointmanager.Condition("名前")` で判定する。本編と同名の条件があれば本編を優先する。
+条件に名前を付けると、Lua から `checkpointmanager.Condition("名前")` で判定できる。他の条件の中で `{ "condition": "名前" }` と書いて使うこともできる。本編と同名の条件があれば本編を優先する。
 
 ```json
 "conditions": {
   "lsa_test_close": { "items": [ { "left": { "affinity": "lsa_test" }, "op": ">=", "right": 17 } ] }
 }
 ```
+
+### switches (番号を返す分岐)
+
+条件を上から順に調べ、最初に成り立ったものの番号を返す。Lua から `checkpointmanager.Switch("名前")` で呼ぶ。
+
+```json
+"switches": {
+  "lsa_test_greeting": {
+    "cases": [
+      { "when": { "items": [ { "left": { "condition": "lsa_test_close" }, "op": "=", "right": 1 } ] } },
+      { "when": { "items": [ { "left": { "misc": "lsa_tea" }, "op": ">", "right": 0 } ] } }
+    ]
+  }
+}
+```
+
+| 項目 | 意味 |
+|---|---|
+| `cases` | `{ "when": 条件, "result": 番号 }` の並び。`result` を省略すると、上から 1、2、3… |
+| `else` | どれも成り立たないときの番号。省略すると `cases` の数 + 1 (上の例なら 3) |
+
+本編の分岐と同じ名前を付けると、本編の分岐を変えられる。`cases` のどれかが成り立ったときだけ自分の番号を返し、成り立たなければ本編の結果になる (`else` を書いた場合は、本編の結果を使わない)。
+
+### dice (サイコロ判定)
+
+本編と同じサイコロの画面を出し、出目と加算の合計で結果を決める。
+
+```json
+"dice": [
+  { "id": "lsa_tea_brew",
+    "adds": [ { "stat": "cook" }, { "affinity": "lsa_test", "rate": 0.5 } ],
+    "results": [ ">=60", "<60" ] }
+]
+```
+
+```lua
+local result = lsa.dice("lsa_tea_brew", { "香りよくいれられた", "渋くなってしまった" })
+if result == 1 then
+```
+
+| 項目 | 意味 |
+|---|---|
+| `id` | 判定の ID。画面の見出しは `DiceHeader/<id>` |
+| `sides` | 出目の最大。既定は 99 (0〜99 が出る) |
+| `adds` | 出目に足すもの。`stat` `affinity` `talent` `flag` のどれかと、掛ける倍率 `rate` (既定 1。負の値で引く)。`"hide_zero": true` なら、0 のときは画面の内訳に出さない |
+| `results` | 合計の範囲。上から順に調べて、最初に当てはまったものが結果になる。2〜4個。どれにも当てはまらなければ最後の結果 |
+
+- `lsa.dice` の2番目には、結果ごとに画面へ出す文を `results` と同じ順・同じ数で書く。`Story/<文>` というキーが `text.<言語>.csv` にあれば、その訳が出る。
+- 足す値は、好感度・天賦・フラグなら値 × `rate`。能力値は、画面に段階の名前が出るものだと、値の代わりに段階で決まる (中央の段階が 0、1段階ごとに 10 ずつ増減して、それに `rate` を掛ける)。
+- 2周目以降は、遊ぶ人が画面のボタンで出目の範囲を -50〜50 か 50〜150 に変えられることがある (本編の特典)。加算でも範囲の外へ出るので、`results` は合計が 0 未満や 100 以上でもどれかに当てはまるように書く。
+- フラグを足すときは、内訳に出す名前を `Flag/Name/<フラグ>` に書く。
+
+### Lua で使える追加の関数 (lsa)
+
+どのシナリオの Lua からも、表 `lsa` の関数を使える。公式シナリオに差し込んだ Lua からも使える。
+
+| 書き方 | 返すもの |
+|---|---|
+| `lsa.affinity("brother4")` | 好感度 |
+| `lsa.<種類>("ID")` | 条件の値と同じもの。種類は `flag` `affinity` `stat` `misc` `special` `book` `book_level` `talent` `development` `development_level` `achievement` `condition` |
+| `lsa.time()` | 年, 月, 旬 の3つ。`local year, month = lsa.time()` のように受け取る |
+| `lsa.dice("判定ID", { "文", … })` | [サイコロ判定](#dice-サイコロ判定) の結果 (1〜) |
+
+ID を間違えると 0 を返し、理由をログに出す (シナリオは止まらない)。
+
+### 共通の Lua (lib/)
+
+シナリオの中に `--@include 名前` とだけ書いた行を置くと、その行が `lib/<名前>.lua` の中身に置き換わる。よく使う関数を1か所にまとめられる。`story/`・`patches/`・`lib/` のどれからでも使える。
+
+```lua
+--@include lsa_common
+lsa_talk("lsa_test", "smile")
+say("うまい。")
+```
+
+台詞の `say("本文")` は、関数にまとめずにシナリオ側へ直接書く。`local function talk(text) say(text) end` のような関数から呼ぶと、既読の記録に使うキーが自動で付かない。
 
 ## 作る人向けの道具 (LoMScenarioTool)
 
@@ -336,22 +548,36 @@ Lua には好感度を読む関数が無いので、好感度などによる分�
 |---|---|
 | exe をダブルクリック | `BepInEx/plugins/LoMScenarioAddon/scenario` を探して検査 |
 | scenario フォルダを exe にドラッグ＆ドロップ | そのフォルダを検査 |
-| `LoMScenarioTool check <フォルダ> [--info]` | 検査。`--info` で念のための情報 (本編の名前とみなしたもの、音の大きさ、訳の抜けの件数) も出す |
+| `LoMScenarioTool check <フォルダ> [--info] [--reference フォルダ]` | 検査。`--info` で念のための情報 (本編の名前とみなしたもの、音の大きさ、訳の抜けの件数) も出す。`--reference` は公式データの書き出し先が別の場所にあるときに指定する |
 | `LoMScenarioTool pack <フォルダ> [--out 名前.zip] [--bepinex BepInEx フォルダ] [--force]` | 検査して、ゲームのフォルダに上書きで展開できる配布用 zip を作る。エラーがあれば作らない |
 
 検査すること:
 
-- `scenario.json` の読み取りと、定義から参照しているシナリオ (`story/*.lua`) の有無
+- `scenario.json` の読み取りと、定義から参照しているシナリオ (`story/*.lua`)・差し込む Lua (`patches/*.lua`)・共通の Lua (`lib/*.lua`) の有無
+- 条件の書き方 (`logic`・`op`・値の種類・日付)、条件が自分自身を参照していないか
 - Lua の構文 (ゲームと同じ MoonSharp で読む)
-- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・フラグ・条件・テキストキー
-- 必要なテキスト (名前・肩書き・紹介・天賦・秘笈・効果・図鑑) が既定の言語にあるか、CSV の重複・カンマの入れ忘れ
+- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
+- サイコロ判定の範囲の抜け、決して出ない結果、Lua に書いた文の数
+- 必要なテキスト (名前・肩書き・紹介・天賦・秘笈・効果・持ち物・サイコロの見出し・図鑑) が既定の言語にあるか、CSV の重複・カンマの入れ忘れ
 - 画像の大きさ (本編と違えば警告)、PNG として読めるか
 - wav が読めるか、埋め込みの大きさ
 - 使われていないファイル
 
-本編の名前 (本編のシナリオ・天賦・曲など) は手元に一覧が無いので確かめない。このシナリオの ID と同じ接頭辞 (例: `lsa_`) で見つからない名前だけ、打ち間違いの疑いとして警告する。
+本編の名前 (本編のシナリオ・天賦・曲など) は、公式データの書き出しが無ければ確かめられない。その場合は、このシナリオの ID と同じ接頭辞 (例: `lsa_`) で見つからない名前だけ、打ち間違いの疑いとして警告する。
 
 `pack` の zip には `BepInEx/patchers|plugins/LoMScenarioAddon/`（DLL・ライセンス一式・`Source/` は scenario の入っている導入先から取る）と `scenario/` の中身が入る。旧版でライセンスやソース ZIP がない場合は、新しい配布 ZIP から導入し直す。DLL を改変した場合は対応するソース ZIP も更新する。独自シナリオの利用条件は制作者が別途記載する。サンプルを流用する場合は [ライセンスの適用範囲](licensing.md) に従う。作業用のファイル (`.psd` `.clip` `.kra` `Thumbs.db` `.` で始まるものなど) は入れない。名前は `<id>-<version>.zip` (`scenario.json` の `"version"`、無ければ日付)。
+
+### 公式データの書き出し (ExportReference)
+
+公式シナリオの本文と、公式の名前の一覧を、自分のゲームから書き出せる。`patches` の目印を探すときや、天賦・持ち物・フラグなどの ID を調べるときに使う。
+
+1. ゲームを終了して、`BepInEx/config/lom.scenarioaddon.cfg` の `[Debug]` で `ExportReference = true` にする。
+2. ゲームを起動し、セーブを読んで会話の画面に入る。書き出しが終わると、設定は `false` に戻る。
+3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。
+
+LoMScenarioTool は、ゲームのフォルダにある書き出しを自動で見つけて、検査に使う。差し込みの目印が公式シナリオにあるか、差し込んだ後の Lua の構文が正しいか、書いた ID が本編にあるかまで確かめる。見つからない公式の名前は警告になる。
+
+書き出したものはゲームの著作物なので、自分のシナリオを作る資料としてだけ使い、配布物に入れたり公開したりしない。`scenario/` の外に置かれるので、`pack` の zip には入らない。ゲームが更新されたら書き出し直す。
 
 ## 確認用のキー操作
 
