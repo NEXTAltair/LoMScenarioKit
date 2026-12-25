@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using LoMScenarioAddon.Audio;
 using LoMScenarioAddon.Shared;
 using MoonSharp.Interpreter;
 
@@ -56,6 +55,7 @@ namespace LoMScenarioTool
             CheckLibrary();
             CheckImages();
             CheckAudio();
+            CheckScreens();
             CheckTranslations();
             CheckUnused();
         }
@@ -319,7 +319,7 @@ namespace LoMScenarioTool
         // 本編の Lua の呼び出しのうち、名前 (文字列) を渡すもの
         private static readonly Regex CallPattern = new Regex(
             @"\b(characters\.(?:LoadCharacterAsset|Get|GetPortrait|LoadCharacterPortrait)|flowcharts\.LoadView|mainui\.(?:Show(?:Big|Item)?Picture|DisplayMessage|DisplayItemMessage)|" +
-            @"cgpanel\.Open|endgamepanel\.Open|luamanager\.(?:ChangeScene|SetNextScript|SetCurrentStoryScript|SetTempScript|Play(?:Music|Sound|EnvSound)|GetStoryText)|" +
+            @"cgpanel\.Open|cgvideopanel\.Open|mainui\.ShowMap|endgamepanel\.Open|luamanager\.(?:ChangeScene|SetNextScript|SetCurrentStoryScript|SetTempScript|Play(?:Music|Sound|EnvSound)|GetStoryText)|" +
             @"statmodifymanager\.(?:AddTalent|(?:Add|Remove)(?:Book|Misc|Special)|Character|SetFlag|AddFlag|AddStory|AddAchievementLib)|" +
             @"checkpointmanager\.(?:Condition|Switch)|lsa\.\w+)\s*\(([^()]*)\)");
 
@@ -450,9 +450,11 @@ namespace LoMScenarioTool
                     if (IsOwnCharacter(a0) && a1 != null && a1 != "normal")
                     {
                         string rel = $"characters/{a0}/portraits/{a1}.png";
-                        if (!File.Exists(Path.Combine(_dir, rel.Replace('/', Path.DirectorySeparatorChar))))
+                        if (!File.Exists(FilePath(rel)))
                             _r.Warn(where, $"表情 '{a1}' の絵 {rel} が無い (立ち絵 avatar.png で出る)");
                     }
+                    else if (!IsOwnCharacter(a0) && a1 != null)
+                        PortraitCall(where, a0, a1);
                     break;
                 case "flowcharts.LoadView":
                     if (!UsePicture("backgrounds", a0))
@@ -471,6 +473,13 @@ namespace LoMScenarioTool
                 case "cgpanel.Open":
                     if (!_m.Cgs.Contains(a0))
                         Unknown(where, "CG (scenario.json の cgs)", a0, "cg");
+                    break;
+                case "cgvideopanel.Open":
+                    VideoCall(where, a0);
+                    break;
+                case "mainui.ShowMap":
+                    MapCall(where, a0);
+                    MapCall(where, a1);
                     break;
                 case "endgamepanel.Open":
                     if (!_m.Endings.Any(e => e.Id == a0))
@@ -549,8 +558,12 @@ namespace LoMScenarioTool
                         string kind = call.Name.Substring("lsa.".Length);
                         if (ConditionValues.ById.Contains(kind))
                             CheckValueId(where, kind, a0);
+                        else if (kind == "voice")
+                            VoiceCall(where, a0);
+                        else if (kind == "set_title_partner")
+                            PartnerCall(where, a0);
                         else if (kind != "dice" && kind != "time")
-                            _r.Error(where, $"{call.Name} という関数は無い (使えるのは {string.Join(" ", ConditionValues.ById)} time dice)");
+                            _r.Error(where, $"{call.Name} という関数は無い (使えるのは {string.Join(" ", ConditionValues.ById)} time dice voice set_title_partner)");
                     }
                     break;
             }
@@ -568,12 +581,6 @@ namespace LoMScenarioTool
                 MarkStory(target, story, line);
             else
                 Unknown(where, "シナリオ", target, "story");
-        }
-
-        private void AudioCall(string where, string folder, string kind, string name)
-        {
-            if (!File.Exists(Path.Combine(Path.Combine(_dir, folder), name + ".wav")))
-                Unknown(where, kind, name, folder == "sounds" ? "sound" : folder);
         }
 
         // ---- 天賦・効果・秘笈・図鑑 ----
@@ -643,46 +650,12 @@ namespace LoMScenarioTool
             {
                 var size = PngSize(path);
                 string rel = "pictures/" + Path.GetFileName(path);
+                string name = Path.GetFileNameWithoutExtension(path);
                 if (size == null)
                     _r.Error(rel, "PNG として読めない");
-                else if (!new[] { (480, 700), (1920, 1080), (312, 300), (520, 520) }.Contains(size.Value))
+                else if (name != _m.LineMark && _m.MapPoints.All(m => m.Image != name) && !new[] { (480, 700), (1920, 1080), (312, 300), (520, 520) }.Contains(size.Value))
                     _r.Info(rel, $"{size.Value.W}x{size.Value.H} (元の大きさで表示される。本編は ShowPicture 480x700 / ShowBigPicture 1920x1080 / ShowItemPicture 312x300・520x520)");
             }
-        }
-
-        // ---- 音 ----
-
-        private void CheckAudio()
-        {
-            foreach (var folder in new[] { "music", "sounds", "env" })
-            {
-                foreach (var path in Files(folder, "*.*").Where(p => !p.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) && !Packer.IsJunk(Path.GetFileName(p))))
-                    _r.Warn($"{folder}/{Path.GetFileName(path)}", "wav 以外は読まれない");
-                foreach (var path in Files(folder, "*.wav"))
-                {
-                    _usedFiles.Add(path);
-                    string rel = $"{folder}/{Path.GetFileName(path)}";
-                    string name = Path.GetFileNameWithoutExtension(path);
-                    if (!ScenarioManifest.IdPattern.IsMatch(name))
-                    {
-                        _r.Error(rel, "ファイル名は英小文字で始まり、英小文字・数字・_ だけにする (読み込まれない)");
-                        continue;
-                    }
-                    try
-                    {
-                        var wav = WavFile.Read(path);
-                        AudioBytes += wav.Pcm16.Length;
-                        _r.Info(rel, $"{wav.Channels}ch {wav.SampleRate}Hz {wav.Seconds:F1}秒 → 埋め込み {wav.Pcm16.Length / 1024.0 / 1024:F1}MB" +
-                                     (wav.SampleChunk != null ? " (ループ位置あり)" : ""));
-                    }
-                    catch (Exception ex)
-                    {
-                        _r.Error(rel, "読めない: " + ex.Message);
-                    }
-                }
-            }
-            if (AudioBytes > 200L * 1024 * 1024)
-                _r.Warn("", $"音の合計が {AudioBytes / 1024 / 1024}MB。無圧縮でメモリに載るので、曲を短くするかモノラル・低いサンプリングレートにする");
         }
 
         // ---- 使われていないファイル ----

@@ -9,6 +9,13 @@ LoMScenarioTool の Lua 構文検査に使用し、配布 ZIP に `MoonSharp.Int
 - プロジェクト: https://www.moonsharp.org/
 - 同梱版のライセンス原文: https://github.com/moonsharp-devs/moonsharp/blob/v2.0.0.0/LICENSE
 
+## NLayer 3.1.1 / NVorbis 0.10.5
+
+mp3 と ogg (Vorbis) の展開に使用します。ソースを改変せずに `src/ThirdParty/` へ取り込み、`LoMScenarioAddon.dll` と `LoMScenarioTool.exe` に組み込んでいます。どちらも MIT ライセンスです。取得元・コミット・ファイルごとの SHA-256 は各フォルダの `provenance.json` に記録しています。
+
+- [NLayer](https://github.com/naudio/NLayer): [licenses/NLayer.txt](licenses/NLayer.txt)
+- [NVorbis](https://github.com/NVorbis/NVorbis): [licenses/NVorbis.txt](licenses/NVorbis.txt)
+
 ## 実行環境・ゲーム本体
 
 BepInEx、Harmony、Mono.Cecil、およびゲームに含まれる Unity・Wwise・その他の DLL は、導入先のファイルを参照します。これらの DLL とゲームの画像・シナリオは本プロジェクトの配布 ZIP に同梱しません。それぞれの利用条件が適用されます。

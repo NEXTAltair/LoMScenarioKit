@@ -1,0 +1,26 @@
+{
+  "repository": "https://github.com/naudio/NLayer",
+  "version": "3.1.1",
+  "commit": "491a8517a7406caf39fc28c4410eff21b9e6ab78",
+  "changes": "Unmodified library source files only; build integration is outside this directory.",
+  "sha256": {
+    "Decoder/BitReservoir.cs": "9cfeb4d59f692afa1bfa577b234793fb8582138e25e23137ac5b47e878515ba4",
+    "Decoder/FrameBase.cs": "8676940bc6fae0601ef80ab6ea187b7e83a53be69f898a643c1cabdc7437142b",
+    "Decoder/Huffman.cs": "3aac5e07f9af7134e2a2cca473f311c86093ebe8301735e364e58e53395010c6",
+    "Decoder/ID3Frame.cs": "027348dbd5c7b206fb7003e8f1a69fb9f015d84d8907a6311034b8f16bf65e22",
+    "Decoder/LayerDecoderBase.cs": "a224fd2e74745d4664cffb85367b97297d3426c5d9376040bc5672414bbd31f9",
+    "Decoder/LayerIDecoder.cs": "c25f743862f09cf2bcc9bf3b5f85f28d20d7ecd89a60baaff763b603334b3725",
+    "Decoder/LayerIIDecoder.cs": "55accb422f03ab36ff815e8ee4a7089f2317bef041b4fb65d3498358d4414c82",
+    "Decoder/LayerIIDecoderBase.cs": "2d541e4be78383266311e05e2d7c0c41b9077d05be2605e5c7495e85c46f2ee4",
+    "Decoder/LayerIIIDecoder.cs": "6a927b5a0ac26b2e55824d65c943478963c43c9bca75f99bd0a5c426364f4fa5",
+    "Decoder/MpegFrame.cs": "7eb47710d1cf76c6f8060f6d4004eb9489c6e641d37e9e6b93da1388f0518c66",
+    "Decoder/MpegStreamReader.cs": "e52000e64a623dc640823755c0ccd057f7c0ff9ab92b994b3c97e832807f9902",
+    "Decoder/RiffHeaderFrame.cs": "54630c2b38bfa3f769a29d35940be849d257872e0723ab44efc3b887594d2718",
+    "Decoder/VBRInfo.cs": "57d6f49a5c1516e81cbe8fbcec90362e29f6ce54e88ce48f44c4a0c32afa085e",
+    "Enums.cs": "ea13989cafa259baf6a2740899c3325265dc8d9e6cc4dd75bd417175b421c895",
+    "IMpegFrame.cs": "562bf839ba59b91fec4ed6940984e41318a4fa2bf44e8d9fe764918dd80b8de9",
+    "LICENSE": "5c0358c3876d9655bc5b2d6555030516266c996c0efffb678807d53ade152850",
+    "MpegFile.cs": "f59bd1ef433035c41d94b24aaa56703f01733db90ddb8f06d0f365306929015e",
+    "MpegFrameDecoder.cs": "65361fd6d2e25128f7f60ff6c86855d3b14b833aaf778aa2fe3e6ce8cd9b04c5"
+  }
+}

@@ -262,7 +262,7 @@ scenario/
 | `template` | 背景・曲・部品を借りる本編の決闘 (`CL_` を除いたキー)。省略すると三師兄との手合わせ (`3001_01`)。`character` も省略したときは、`enemy` が出る本編の決闘。開発用の `0000` 系は使わない |
 | `enemy` | 能力値・行動の重み・絶招・才能を借りる本編の敵 (例: `Enemy_南宮淺_001`)。省略すると `template` の敵 |
 | `background` | 背景。`backgrounds/<名前>.png` の名前か、本編の決闘の背景の名前 (例: `back_combat_forest_day`)。省略すると `template` の背景 |
-| `music` | 決闘の曲。本編の曲名 (例: `戰鬥_001`) か自前の `music/<名前>.wav` の名前。省略すると `template` の曲 |
+| `music` | 決闘の曲。本編の曲名 (例: `戰鬥_001`) か、自前の `music/` の曲の名前。省略すると `template` の曲 |
 | `health` | 体力。本編の敵は 100〜1000 程度 (三師兄の手合わせ 600、大師兄 850〜1000) |
 | `rates` | 行動の重み (`attack` 攻撃 / `talk` 口撃 / `block` 防御 / `weapon` 暗器 / `ultimate` 絶招)。毎ターン、使える行動の中から重みで抽選する。本編の既定は口撃 0.9、攻撃・暗器・絶招 0.25、防御 0.5 |
 | `stats` | 能力値の上書き (`CombatStat` の数値項目名: `Strength` `Stamina` `Dexterity` `Talking` `Defence` `Disposition` (行動の消費・気力回復) `Training` (怒りやすさ) など) |
@@ -385,19 +385,67 @@ scenario/
 
 ### 曲・効果音・環境音 (music/ sounds/ env/)
 
-wav を置くと、起動時に Wwise の SoundBank をその場で組み立てて読み込む (Wwise のツールは不要)。
+音源のファイルを置くと、Wwise の SoundBank をその場で組み立てて読み込む (Wwise のツールは不要)。
 本編と同じ Wwise で鳴らすので、音量スライダー・フェード・曲の切替・`StopMusic` は本編どおり効く。
 
-| フォルダ | Lua | 扱い |
+| 置き場所 | Lua | 扱い |
 |---|---|---|
-| `music/<名前>.wav` | `luamanager.PlayMusic("<名前>")` | 無限ループ。鳴らすと今の曲 (本編・自前) を止めて切り替わる。`FadeOutMusic` 可 |
-| `sounds/<名前>.wav` | `luamanager.PlaySound("<名前>")` | 1回再生 |
-| `env/<名前>.wav` | `luamanager.PlayEnvSound("<名前>")` | 無限ループの環境音。`FadeOutEnvSound` 可 |
+| `music/<名前>` | `luamanager.PlayMusic("<名前>")` | 無限ループ。鳴らすと今の曲 (本編・自前) を止めて切り替わる。`FadeOutMusic` 可 |
+| `sounds/<名前>` | `luamanager.PlaySound("<名前>")` | 1回再生 |
+| `env/<名前>` | `luamanager.PlayEnvSound("<名前>")` | 無限ループの環境音。`FadeOutEnvSound` 可 |
 
+- 形式は wav・ogg (Vorbis)・mp3 で、モノラルかステレオ。どの形式でも Lua の書き方は同じ。同じ名前のファイルが複数あれば、wav・ogg・mp3 の順で先のものだけを使う。
 - 名前は小文字の英字・数字・`_` (例: `lsa_theme`)。本編の曲名 (`普通_001` など) もそのまま使える。
-- wav は PCM 8/16/24/32bit か 32bit float、モノラルかステレオ。中では 16bit PCM で埋め込むので、ステレオ 44.1kHz で約 10MB/分になる (長い曲はメモリに注意)。
-- wav に smpl チャンクのループ位置があれば引き継ぐ (イントロ付きループ。未確認)。
+- wav は PCM 8/16/24/32bit か 32bit float。
+- どの形式も、鳴らすときは 16bit PCM に展開してメモリに置く。大きさはステレオ 44.1kHz で約 10MB/分。
+- wav と、`sounds/` の音は起動時に読み込み、ゲームを終えるまでメモリに置く。`music/` と `env/` の ogg・mp3 は、その名前を書いたシナリオが始まったときに読み込み、合計が 128MB を超えたら、しばらく鳴らしていないものをメモリから外す。外した曲は、次に鳴らすときに読み込み直すので、少し遅れて鳴り始める。長い曲は ogg か mp3 にするとよい。
 - 決闘の曲は `duels[].music` で指定する。
+
+前奏の後だけを繰り返す曲も作れる (実ゲームでは未確認)。繰り返す範囲は、wav なら smpl チャンク、ogg ならタグの `LOOPSTART` と `LOOPLENGTH` (または `LOOPEND`) に、サンプル数で書く。44.1kHz の曲で、前奏が2秒、繰り返しが6秒なら、次のように作る。
+
+```
+ffmpeg -i theme.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=88200 -metadata LOOPLENGTH=264600 lsa_theme.ogg
+```
+
+mp3 には繰り返す範囲を書けず、作ったソフトによっては前後に短い無音が付く。切れ目なく繰り返す曲は ogg か wav にする。
+
+### 台詞の声 (voices/)
+
+`voices/<台詞のキー>` に音源 (wav・ogg・mp3) を置くと、その台詞を出すときに鳴り、次の台詞へ進むと止まる。本文を直接書いた台詞には、直前に `lsa.voice` で名前を渡す。
+
+```lua
+-- voices/lsa_hello.ogg が鳴る
+say(luamanager.GetStoryText("lsa_hello"))
+
+-- voices/lsa_laugh.mp3 が鳴る
+lsa.voice("lsa_laugh")
+say("はっはっは。")
+```
+
+- 本編の台詞のキーを名前にすると、公式シナリオの台詞にも声が付く。キーは [書き出した公式シナリオ](#公式データの書き出し-exportreference) の `GetStoryText("…")` で調べられる。
+- 音量は、本編の効果音の音量に従う。会話スキップの間は鳴らさない。
+- 会話の自動送りは8秒ごとに次の台詞へ進み、声の終わりは待たない。長い声は途中で切れるので、台詞を分ける。
+
+### 動画 (videos/)
+
+`videos/<名前>.mp4` を置くと、本編の動画と同じ書き方で流せる。2つ目の値は、前後のフェードの秒数。
+
+```lua
+luamanager.StopMusic()
+runwait(cgvideopanel.Open("lsa_movie", 0.5))
+```
+
+- 映像の形式は H.264。画面の高さに合わせて表示するので、縦横の比は 16:9 にする。
+- ゲームは Unity の音声出力を切っているので、動画に入っている音は鳴らない。音は、動画と同じ名前の wav・ogg・mp3 にして `videos/` に並べて置く。動画と一緒に鳴り、音量は本編の効果音の音量に従う。
+- 再生できない動画は、理由をログに出して飛ばす (シナリオは止まらない)。
+- 名前を間違えると本編の動画として扱われ、シナリオがそこで止まる。検査ツールで確かめておく。
+
+動画ファイルから2つのファイルを作る例:
+
+```
+ffmpeg -i movie.mov -an -c:v libx264 -pix_fmt yuv420p lsa_movie.mp4
+ffmpeg -i movie.mov -vn lsa_movie.wav
+```
 
 ### 背景 (backgrounds/)
 
@@ -422,6 +470,94 @@ runblock(flowcharts.view, "view")
 
 - イベント CG は元の大きさで表示される。本編のサイズは `ShowPicture` 480x700、`ShowBigPicture` 1920x1080、`ShowItemPicture` 312x300 / 520x520。16:10 の画面では 1920x1080 の全画面 CG の上下に帯が出る (本編の表示処理のまま)。
 - CG 画面の絵は 1100x1080。ゲームの言語が中国語 (日本語化 MOD は簡体字の枠で遊ぶ) のときは、本文が改行ごとに1列の縦書きで絵の左側に重なって並ぶ。本編の CG と同じく、本文は1行15〜20文字程度で改行し、絵の左側を明るい余白にしておく (見本 `cgs/lsa_cg_test.png`)。
+
+### 公式キャラの表情 (portraits/)
+
+`portraits/<公式キャラの ID>/<表情>.png` を置くと、公式キャラに表情を足せる。使い方は本編の表情と同じ。
+
+```lua
+runwait(characters.LoadCharacterAsset("brother3"))
+characters.LoadCharacterPortrait("brother3", "lsa_grin")
+stage.show{character=characters.Get("brother3"), portrait=characters.GetPortrait("brother3", "lsa_grin"), fromPosition="L2", toPosition="L2", facing="right", fadeDuration=0.5, useDefaultSettings=false}
+```
+
+- 絵は左向きに、本編のそのキャラの立ち絵と同じ大きさで描く。高さは 1700 で、幅はキャラごとに違う (例: `brother3` 820、`brother4` 920)。
+- 本編にある表情 (`normal` など) と同じ名前にすると、公式シナリオでもその絵に替わる。足すだけなら、`lsa_` のような固有の接頭辞を付ける。
+- 追加キャラの表情は、これまでどおり `characters/<ID>/portraits/` に置く。
+
+### タイトル画面 (title_screen)
+
+タイトル画面に、シナリオの名前と版、新しい版の案内、主人公の隣に立つキャラを出せる。`title_screen` を書かなければ何も変えない。
+
+```json
+"title_screen": {
+  "update": "your-name/your-scenario",
+  "partners": [
+    { "id": "lsa_test", "fps": 2 }
+  ]
+}
+```
+
+| 項目 | 意味 |
+|---|---|
+| `label` | 左下に `title` と `version` を出すか。既定 true |
+| `update` | 新しい版を調べる GitHub のリポジトリ (`所有者/名前`)。省略すると調べない |
+| `partners` | 主人公の隣に出せるキャラの並び |
+
+`partners` の項目:
+
+| 項目 | 意味 |
+|---|---|
+| `id` | キャラの名前 (英小文字・数字・`_`)。絵は `title/<id>.png`。動かすときは `title/<id>_0.png` から番号順に置く |
+| `fps` | 絵が2枚以上のとき、1秒に何枚進めるか。既定 8 |
+| `x` `y` `size` | 画面 (1920x1080) の中央からの位置と、絵の大きさ。既定 `600` `-157` `256` |
+| `hide_player` | true なら主人公を隠す。主人公も描き込んだ絵に使う |
+
+- キャラは、Lua で `lsa.set_title_partner("lsa_test")` を実行してから、タイトル画面へ戻ると出る。本編が結末ごとに隣のキャラを決めるのと同じ仕組みで、最後に決めた1人だけが出る。既読や講經堂の記録と同じ、全セーブ共通のデータに残る。
+- 新しい版は、`version` と、GitHub の最新のリリースのタグを比べて見分ける。どちらも `1.2.0` か `v1.2.0` のように書く。タグの方が新しければ左下に案内が出て、押すとリリースのページをブラウザーで開く。ダウンロードや入れ替えはしない。
+- GitHub への問い合わせは、`update` を書いたシナリオだけが、ゲームを起動するごとに1度行う。遊ぶ人は、設定 `[Title] CheckUpdate = false` で止められる。
+
+### 台詞の印 (line_mark)
+
+`scenario.json` に `"line_mark": "lsa_line_mark"` と書くと、このシナリオの台詞を出している間、台詞の枠の右上に `pictures/lsa_line_mark.png` を出す。公式シナリオに差し込んだ台詞にも付くので、遊ぶ人が、どこが足された話かを見分けられる。絵は元の大きさで出る (見本は 56x56)。
+
+### 地図の地点 (map_points)
+
+本編の地図に地点を足し、`mainui.ShowMap` の出発・到着の場所として使える。
+
+```json
+"map_points": [
+  { "id": "lsa_inn", "x": -250, "y": 60, "image": "lsa_inn_mark" }
+]
+```
+
+```lua
+runwait(mainui.ShowMap("Home", "lsa_inn"))
+wait(1)
+runwait(mainui.HideMap())
+```
+
+- `x`・`y` は、地図の絵 (1920x1080) の中央からの位置。右と上が正の値になる。
+- `image` は印の絵 (`pictures/<名前>.png`)。省略すると、本編の都市と同じ印になる。
+- 地名は `Map/<id>` に書く。漢字やかなを含む地名は本編と同じ縦書き、英字だけの地名は横書きになる。書かなければ印だけが出る。
+- 無い名前を `ShowMap` に書くと、シナリオがそこで止まる。検査ツールで確かめておく。
+
+位置を決めるときの目安になる、本編のおもな地点:
+
+| 名前 | 場所 | x | y |
+|---|---|---|---|
+| `Home` | 唐門 | -324 | 24 |
+| `A` | 江陵 | 64 | 53 |
+| `B` | 錦香宮 | 50 | -3 |
+| `C` | 點蒼 | -499 | -239 |
+| `D` | 青城 | -456 | 84 |
+| `E` | 雪山 | -431 | 241 |
+| `F` | 崆峒 | -315 | 305 |
+| `H` | 六道峽 | 35 | 88 |
+| `L` | 襄陽 | 115 | 90 |
+| `K2` | 臥雲崗 | -204 | -101 |
+
+すべての地点は、[書き出した名前の一覧](#公式データの書き出し-exportreference) の `map_point` にある。
 
 ### books (秘笈)
 
@@ -583,6 +719,8 @@ if result == 1 then
 | `lsa.<種類>("ID")` | 条件の値と同じもの。種類は `flag` `affinity` `stat` `misc` `special` `book` `book_level` `talent` `development` `development_level` `achievement` `condition` |
 | `lsa.time()` | 年, 月, 旬 の3つ。`local year, month = lsa.time()` のように受け取る |
 | `lsa.dice("判定ID", { "文", … })` | [サイコロ判定](#dice-サイコロ判定) の結果 (1〜) |
+| `lsa.voice("名前")` | なし。次の台詞で [声](#台詞の声-voices) を鳴らす |
+| `lsa.set_title_partner("ID")` | なし。[タイトル画面](#タイトル画面-title_screen) で主人公の隣に出すキャラを決める |
 
 ID を間違えると 0 を返し、理由をログに出す (シナリオは止まらない)。
 
@@ -615,11 +753,11 @@ say("うまい。")
 - 条件の書き方 (`logic`・`op`・値の種類・日付)、条件が自分自身を参照していないか
 - 決闘のイベントで指定した絵・シナリオ・フラグ・効果・話し手の顔の絵の有無、`end` の後に書いた項目
 - Lua の構文 (ゲームと同じ MoonSharp で読む)
-- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
+- Lua から渡している名前: キャラ・表情の絵・背景・イベント CG・CG 画面・動画・声・地図の地点・エンディング・死亡・決闘・シナリオ・曲・効果音・天賦・秘笈・雑物・貴重品・風雲史・フラグ・条件・分岐・サイコロ判定・テキストキー
 - サイコロ判定の範囲の抜け、決して出ない結果、Lua に書いた文の数
 - 必要なテキスト (名前・肩書き・紹介・天賦・秘笈・効果・持ち物・サイコロの見出し・図鑑) が既定の言語にあるか、CSV の重複・カンマの入れ忘れ
 - 画像の大きさ (本編と違えば警告)、PNG として読めるか
-- wav が読めるか、埋め込みの大きさ
+- 音源 (wav・ogg・mp3) が読めるか、展開後の大きさ。動画の形式と、音が入ったままになっていないか
 - 使われていないファイル
 
 本編の名前 (本編のシナリオ・天賦・曲など) は、公式データの書き出しが無ければ確かめられない。その場合は、このシナリオの ID と同じ接頭辞 (例: `lsa_`) で見つからない名前だけ、打ち間違いの疑いとして警告する。
@@ -632,7 +770,7 @@ say("うまい。")
 
 1. ゲームを終了して、`BepInEx/config/lom.scenarioaddon.cfg` の `[Debug]` で `ExportReference = true` にする。
 2. ゲームを起動し、セーブを読んで会話の画面に入る。書き出しが終わると、設定は `false` に戻る。
-3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。
+3. `BepInEx/LoMScenarioAddon/reference/` に、`story/<シナリオ名>.lua` と `names.csv` (種類・ID・名前・開発者の覚え書き) ができる。公式キャラの表情・動画・地図の地点の名前も入る。
 
 決闘の設定は決闘の画面にしかないので、別の設定で書き出す。`ExportDuelReference = true` にして決闘を始めると、同じフォルダに `names_duel.csv` ができる。入るのは、本編の決闘 (`duel`)・敵 (`enemy`)・決闘に顔の絵があるキャラ (`duel_character`)・決闘の背景 (`duel_background`)・効果 (`effect`)・効果の部品 (`effect_unit`) の名前。効果の部品の覚え書きには、`set` で書き換えられる項目と今の値が入る。
 

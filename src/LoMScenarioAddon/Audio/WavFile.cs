@@ -19,7 +19,10 @@ namespace LoMScenarioAddon.Audio
         /// <summary>smpl チャンクの中身 (ヘッダーを除く)。無ければ null。</summary>
         public byte[] SampleChunk;
 
-        public double Seconds => Pcm16.Length / 2.0 / Channels / SampleRate;
+        /// <summary>長さ (サンプル数。ステレオは左右で1つ)。</summary>
+        public int Frames => Pcm16.Length / 2 / Channels;
+
+        public double Seconds => (double)Frames / SampleRate;
 
         public static WavFile Read(string path)
         {
@@ -59,11 +62,38 @@ namespace LoMScenarioAddon.Audio
             }
             if (data == null || channels == 0)
                 throw new InvalidDataException("missing fmt or data chunk");
-            if (channels > 2)
+            CheckFormat(channels, rate);
+            return new WavFile { Channels = channels, SampleRate = rate, Pcm16 = To16(data, format, bits), SampleChunk = smpl };
+        }
+
+        internal static void CheckFormat(int channels, int rate)
+        {
+            if (channels < 1 || channels > 2)
                 throw new InvalidDataException($"{channels} channels (only mono / stereo)");
             if (rate < 8000 || rate > 96000)
                 throw new InvalidDataException($"sample rate {rate}");
-            return new WavFile { Channels = channels, SampleRate = rate, Pcm16 = To16(data, format, bits), SampleChunk = smpl };
+        }
+
+        /// <summary>start から end (その位置を含む) までを繰り返す smpl チャンクの中身。</summary>
+        internal static byte[] LoopChunk(int sampleRate, uint start, uint end)
+        {
+            var ms = new MemoryStream();
+            var w = new BinaryWriter(ms);
+            w.Write(0u);                              // manufacturer
+            w.Write(0u);                              // product
+            w.Write((uint)(1000000000L / sampleRate)); // 1サンプルの長さ (ナノ秒)
+            w.Write(60u);                             // 基準の音の高さ
+            w.Write(new byte[12]);                    // pitch fraction, SMPTE format, SMPTE offset
+            w.Write(1u);                              // ループの数
+            w.Write(0u);                              // sampler data
+            w.Write(0u);                              // ループの番号
+            w.Write(0u);                              // 種類: 前向き
+            w.Write(start);
+            w.Write(end);
+            w.Write(0u);                              // fraction
+            w.Write(0u);                              // 回数: 0 = 無限
+            w.Flush();
+            return ms.ToArray();
         }
 
         private static byte[] To16(byte[] src, int format, int bits)

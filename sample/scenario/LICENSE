@@ -2,8 +2,8 @@ LoMScenarioKit sample scenario
 Copyright (C) 2026 NEXTAltair
 Source: https://github.com/NEXTAltair/LoMScenarioKit
 
-Original images, audio, dialogue, narrative text (including literary
-strings embedded in Lua or JSON), and scenario data other than program
+Original images, audio, video, dialogue, narrative text (including
+literary strings embedded in Lua or JSON), and scenario data other than program
 code are licensed under Creative Commons Attribution-NonCommercial-
 ShareAlike 4.0 International:
 https://creativecommons.org/licenses/by-nc-sa/4.0/

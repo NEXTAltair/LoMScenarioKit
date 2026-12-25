@@ -14,6 +14,8 @@ namespace LoMScenarioAddon
     ///   lsa.affinity("brother4") など: 条件の値と同じものを数で返す (種類は ConditionValues.ById)
     ///   lsa.time(): 年, 月, 旬
     ///   lsa.dice("判定ID", { "選択肢", ... }): サイコロ判定の画面を出し、何番目の結果かを返す
+    ///   lsa.voice("名前"): 次の台詞で voices/&lt;名前&gt; を鳴らす
+    ///   lsa.set_title_partner("ID"): タイトル画面で主人公の隣に出すキャラを決める
     /// </summary>
     internal static class LuaApi
     {
@@ -52,6 +54,16 @@ end
                 var time = PlayerStatManagerData.Instance.GameTime;
                 return DynValue.NewTuple(DynValue.NewNumber(time.Year), DynValue.NewNumber(time.Month), DynValue.NewNumber((int)time.Stage));
             }, "lsa.time");
+            lsa["voice"] = DynValue.NewCallback((context, args) =>
+            {
+                Voices.SetNext(Text(args, 0));
+                return DynValue.Void;
+            }, "lsa.voice");
+            lsa["set_title_partner"] = DynValue.NewCallback((context, args) =>
+            {
+                TitleScreen.SetPartner(Text(args, 0));
+                return DynValue.Void;
+            }, "lsa.set_title_partner");
             lsa["_dice"] = DynValue.NewCallback((context, args) => PrepareDice(context.GetScript(), Text(args, 0), args.Count > 1 ? args[1].Table : null), "lsa._dice");
             script.Globals["lsa"] = lsa;
             script.DoString(Prelude, null, "lsa");

@@ -154,7 +154,7 @@ namespace LoMScenarioAddon
             yield break;
         }
 
-        private static StoryMappingItem CreateMapping(string value)
+        internal static StoryMappingItem CreateMapping(string value)
         {
             var mapping = ScriptableObject.CreateInstance<StoryMappingItem>();
             mapping.name = value;

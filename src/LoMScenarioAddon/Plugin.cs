@@ -32,6 +32,7 @@ namespace LoMScenarioAddon
         private ConfigEntry<string> _language;
         private static ConfigEntry<bool> _exportReference;
         private ConfigEntry<bool> _exportDuelReference;
+        private ConfigEntry<bool> _checkUpdate;
         private float _nextPoll;
         private readonly Dictionary<string, (int Value, bool Active)> _last = new Dictionary<string, (int, bool)>();
 
@@ -52,6 +53,9 @@ namespace LoMScenarioAddon
             _exportDuelReference = Config.Bind("Debug", "ExportDuelReference", false,
                 "true にすると、次に決闘の画面へ入ったときに公式の決闘・敵・背景・効果の名前の一覧を同じフォルダへ書き出す (書き出すと false に戻る)");
 
+            _checkUpdate = Config.Bind("Title", "CheckUpdate", true,
+                "タイトル画面で、シナリオの新しい版が出ているかを GitHub に問い合わせる。シナリオの作者が問い合わせ先を書いているときだけ動く。false にすると通信しない");
+
             string scenarioDir = Path.Combine(Path.GetDirectoryName(Info.Location), "scenario");
             Manifest = LoadManifest(scenarioDir);
             Endings.RegisterConditions(Manifest);
@@ -59,9 +63,17 @@ namespace LoMScenarioAddon
             CharacterRegistry.Configure(Manifest);
             Content = ScenarioContent.Load(scenarioDir, Manifest.DefaultLanguage, _language.Value);
             ScenarioAudio.Configure(scenarioDir);
+            Voices.Configure(scenarioDir);
+            Videos.Configure(scenarioDir);
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) =>
             {
                 ScenarioAudio.OnSceneLoaded();
+                Voices.Stop();
+                Videos.StopSound();
+                if (scene.name == "Title")
+                    Guard("title_screen", () => TitleScreen.OnTitleScene(_checkUpdate.Value));
+                if (scene.name == "Story")
+                    Guard("map_points", MapPoints.OnStoryScene);
                 if (scene.name == "Combat")
                 {
                     if (_exportDuelReference.Value)
@@ -81,6 +93,19 @@ namespace LoMScenarioAddon
             AssistantCompatibility.Patch(harmony);
             Log.LogInfo($"loaded scenario '{Manifest.Title ?? Manifest.Id ?? "(untitled)"}' with {Manifest.Characters.Count} character(s). " +
                         $"{_testStoryKey.Value} = test story (free mode), {_toggleActiveKey.Value} = toggle active");
+        }
+
+        /// <summary>無くても遊べる画面や音の処理。ゲームの更新などで失敗しても、話や他の MOD の処理は止めない。</summary>
+        internal static void Guard(string feature, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                Log.LogError($"{feature}: {ex}");
+            }
         }
 
         /// <summary>会話の画面に入ったとき。設定されていれば公式データを一度だけ書き出す。</summary>
@@ -117,6 +142,8 @@ namespace LoMScenarioAddon
 
         private void Update()
         {
+            ScenarioAudio.Tick();
+            Voices.Tick();
             if (Time.unscaledTime >= _nextPoll)
             {
                 _nextPoll = Time.unscaledTime + 1f;

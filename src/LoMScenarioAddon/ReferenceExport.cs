@@ -14,6 +14,7 @@ using Mortal.Story;
 using OBB.Framework.Data;
 using OBB.Framework.Extensions;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 
 namespace LoMScenarioAddon
 {
@@ -129,10 +130,18 @@ namespace LoMScenarioAddon
             table.Add("switch", Config<SwitchResultConfig[]>(checkpoints, "_switchList").SelectMany(c => c.List), x => x.name, null);
             table.Add("dice", Config<DiceResultConfig>(checkpoints, "_dice").List, x => x.name, x => "DiceHeader/" + x.name);
             table.Add("position", Config<PositionResultConfig>(checkpoints, "_position").List, x => x.name, null);
-            table.Add("character", Resources.FindObjectsOfTypeAll<StoryCharacterConfig>().SelectMany(c => c.List), x => x.Id, x => x.NameKey);
-            table.Add("music", Resources.FindObjectsOfTypeAll<MusicDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
-            table.Add("sound", Resources.FindObjectsOfTypeAll<SoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
-            table.Add("env", Resources.FindObjectsOfTypeAll<EnvSoundDataCollection>().SelectMany(c => c.List).Where(x => !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            var characters = Resources.FindObjectsOfTypeAll<StoryCharacterConfig>().SelectMany(c => c.List).ToList();
+            table.Add("character", characters, x => x.Id, x => x.NameKey);
+            foreach (var x in characters.Where(x => x != null && !IsOwn(x.Id)))
+                foreach (var item in (x.PortraitResourceList ?? new StoryCharaterImageItem[0]).Where(i => i.Mapping != null && !OfficialPortraits.IsOwn(i)))
+                    table.Rows.Add(new[] { "portrait", x.Id + "/" + item.Mapping.Value, "", "" });
+            table.Add("music", Resources.FindObjectsOfTypeAll<MusicDataCollection>().SelectMany(c => c.List).Where(x => x?.Key != null && !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            table.Add("sound", Resources.FindObjectsOfTypeAll<SoundDataCollection>().SelectMany(c => c.List).Where(x => x?.Key != null && !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            table.Add("env", Resources.FindObjectsOfTypeAll<EnvSoundDataCollection>().SelectMany(c => c.List).Where(x => x?.Key != null && !ScenarioAudio.IsOwn(x.Key)), x => x.name, null);
+            foreach (var key in Addressables.ResourceLocators.SelectMany(l => l.Keys).OfType<string>().Where(k => k.StartsWith("video_", StringComparison.Ordinal)).Distinct())
+                table.Rows.Add(new[] { "video", key.Substring("video_".Length), "", "" });
+            foreach (var point in MapPoints.OfficialPoints())
+                table.Rows.Add(new[] { "map_point", point.Name, "", $"x {point.Transform.anchoredPosition.x:0.#} y {point.Transform.anchoredPosition.y:0.#}" });
             return table;
         }
 

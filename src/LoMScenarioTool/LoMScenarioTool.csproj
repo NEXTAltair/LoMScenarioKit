@@ -12,7 +12,10 @@
 
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
+    <Compile Include="../ThirdParty/**/*.cs" />
+    <Compile Include="../LoMScenarioAddon/Audio/AudioFile.cs" />
     <Compile Include="../LoMScenarioAddon/Audio/WavFile.cs" />
+    <Compile Include="../LoMScenarioAddon/Audio/SpanCompat.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -24,6 +24,7 @@ class ReleaseTests(unittest.TestCase):
             self.write(self.game / rel, "fixture")
         for rel in release.LEGAL_FILES + ["licenses/MoonSharp.txt", "licenses/GPL-3.0.txt",
                     "licenses/CC-BY-NC-SA-4.0.txt", "licenses/Plugin-DD2.txt", "licenses/lom_modkit.txt",
+                    "licenses/NLayer.txt", "licenses/NVorbis.txt",
                     "README.md", ".gitignore", "editor", "Directory.Build.props", "Directory.Build.targets",
                     "docs/scenario-guide.md", "sample/scenario/scenario.json", "sample/scenario/LICENSE"]:
             self.write(self.root / rel, "fixture")

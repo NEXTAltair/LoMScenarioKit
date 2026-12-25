@@ -2,6 +2,10 @@
   "id": "altair.sample",
   "title": "試作シナリオ",
   "version": "0.1",
+  "title_screen": {
+    "partners": [ { "id": "lsa_test", "fps": 2 } ]
+  },
+  "line_mark": "lsa_line_mark",
   "characters": [
     { "id": "lsa_test",  "affinity": { "default": 5 }, "social_panel": true },
     { "id": "lsa_test2", "affinity": { "default": 0 }, "social_panel": true }
@@ -183,6 +187,9 @@
       ]
     }
   },
+  "map_points": [
+    { "id": "lsa_inn", "x": -250, "y": 60 }
+  ],
   "conditions": {
     "lsa_test_close": { "items": [ { "left": { "affinity": "lsa_test" }, "op": ">=", "right": 17 } ] }
   }

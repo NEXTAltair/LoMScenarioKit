@@ -127,6 +127,7 @@ Python の生成・配布・フォント探索・配布テスト、シェルの�
 
 ## 同梱ライブラリと履歴
 
+- mp3 と ogg の展開に、NLayer 3.1.1 と NVorbis 0.10.5 のソースを使う（2026-12-25 追加）。どちらも MIT ライセンスで、`src/ThirdParty/` に無改変のまま置き、取得元のコミットとファイルごとの SHA-256 を `provenance.json` に記録した。DLL は同梱せず、プラグインと制作ツールに組み込む。
 - 配布予定の第三者 DLL は制作ツール用の MoonSharp 2.0.0。NuGet の解決結果と配布スクリプトを確認し、ライセンス原文は `licenses/MoonSharp.txt`、説明は `THIRD-PARTY-NOTICES.md` にある。
 - BepInEx、Harmony、Mono.Cecil、Unity、Addressables、Fungus、Wwise、Mortal 系 DLL は導入先の参照。プロジェクトでは `Private=false`、配布スクリプトでは必要な自前 DLL と MoonSharp を指定してコピーする。
 - .NET Framework の参照アセンブリはビルド用途で、配布対象の DLL リストには入らない。Pillow は画像生成時の依存で、ゲーム向け ZIP に同梱しない。
