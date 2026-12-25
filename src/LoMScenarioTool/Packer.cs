@@ -47,6 +47,7 @@ namespace LoMScenarioTool
                 "LICENSE", "LICENSE-GAME-EXCEPTION.txt", "THIRD-PARTY-NOTICES.md",
                 "licenses/GPL-3.0.txt", "licenses/CC-BY-NC-SA-4.0.txt",
                 "licenses/MoonSharp.txt", "licenses/Plugin-DD2.txt", "licenses/lom_modkit.txt",
+                "licenses/NLayer.txt", "licenses/NVorbis.txt",
                 "Source/LoMScenarioKit-source.zip", "Source/MoonSharp-2.0.0-source.zip"
             };
             foreach (var file in new[] { plugin, patcher }.Concat(legalFiles.Select(p => Path.Combine(pluginDir, p))))

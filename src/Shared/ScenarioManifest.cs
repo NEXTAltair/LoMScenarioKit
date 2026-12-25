@@ -348,6 +348,7 @@ namespace LoMScenarioAddon.Shared
                 manifest.Visits.Add(visit);
             }
             manifest.LoadStoryDefs(root, eventIds, warnings);
+            manifest.LoadScreenDefs(root, warnings);
 
             foreach (var (key, target) in new[] { ("deaths", manifest.Deaths), ("cgs", manifest.Cgs) })
             {

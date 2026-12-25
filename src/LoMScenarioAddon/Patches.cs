@@ -69,6 +69,8 @@ namespace LoMScenarioAddon
             }
             if (ev != null)
                 PositionEvents.MarkStarted(ev);
+            ScenarioAudio.Prefetch(code);
+            Videos.Prefetch(code);
             var fn = env.LoadLuaFunction(code, name + ".LuaScript");
             env.RunLuaFunction(fn, runAsCoroutine: true);
             Plugin.Log.LogInfo(ev != null ? $"story: {story} started by event '{ev.Id}' ({name})" : $"story: {story} started from scenario/story");
@@ -114,6 +116,27 @@ namespace LoMScenarioAddon
         private static void DicePrefix(CheckPointManager __instance, string name)
         {
             Checkpoints.EnsureDice(__instance, name);
+        }
+
+        /// <summary>台詞を出す直前に、本編と自前のシナリオが必ず呼ぶ。声と、このシナリオの台詞の印を合わせる。</summary>
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(LuaManager), nameof(LuaManager.GetStoryText))]
+        private static void GetStoryTextPostfix(string key)
+        {
+            Plugin.Guard("voices", () => Voices.OnLine(key));
+            Plugin.Guard("line_mark", () => LineMark.OnLine(key));
+        }
+
+        /// <summary>自前の動画 (videos/&lt;名前&gt;.mp4) なら、本編の代わりに流す。</summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(CgVideoPanel), nameof(CgVideoPanel.Open))]
+        private static bool CgVideoOpenPrefix(CgVideoPanel __instance, string key, float fadeDuration, ref IEnumerator __result)
+        {
+            var own = Videos.TryOpen(__instance, key, fadeDuration);
+            if (own == null)
+                return true;
+            __result = own;
+            return false;
         }
 
         [HarmonyPostfix]
@@ -250,6 +273,15 @@ namespace LoMScenarioAddon
                 return true;
             __result = data;
             return false;
+        }
+
+        /// <summary>会話の画面にキャラを出す準備の直前。公式キャラなら、足した表情を一覧に入れる。</summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(StoryCharacterController), nameof(StoryCharacterController.Setup))]
+        private static void CharacterSetupPrefix(StoryCharacterData data)
+        {
+            if (data != null && !StoryCharacters.IsOurs(data))
+                Plugin.Guard("portraits", () => OfficialPortraits.Extend(data));
         }
 
         [HarmonyPrefix]

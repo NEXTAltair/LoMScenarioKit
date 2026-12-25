@@ -43,6 +43,7 @@ talk[6] = "talk+（試験）死亡エンディング+0+0"
 talk[7] = "talk+（試験）本編の曲に切り替える+0+0"
 talk[8] = "talk+（試験）茶をいれてみる+0+0"
 talk[9] = "talk+（試験）三師兄と手合わせする+0+0"
+talk[10] = "talk+（試験）画面と音の見本を見る+0+0"
 local choice = choose(talk)
 menudialogs.Talk.SetActive(false)
 
@@ -102,6 +103,10 @@ elseif choice == 9 then
 	-- 公式の敵との決闘 (scenario.json の duels.lsa_test_third)
 	luamanager.SetCurrentStoryScript("lsa_test_third_after")
 	luamanager.ChangeScene("Combat", "lsa_test_third", "Story")
+elseif choice == 10 then
+	-- 続きは別のシナリオ (story/lsa_test_media.lua) に書いてある
+	luamanager.SetNextScript("lsa_test_media")
+	luamanager.Init()
 elseif choice == 4 then
 	-- 差し替えた本来の行動 (裏山なら薪割り・修練のメニュー) へ
 	luamanager.SetNextScript("lsa_position_default")

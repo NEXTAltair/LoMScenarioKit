@@ -13,10 +13,12 @@
 | `src/LoMScenarioAddon.Patcher/` | プリロードパッチャー。起動前に `Mortal.Core.RelationshipStatType` へ ID を足す（メモリ上のみ。DLL ファイルは変更しない） |
 | `src/LoMScenarioAddon/` | プラグイン本体 |
 | `src/Logging/` | パッチャーとプラグインだけで共有する専用ファイル出力と設定。制作ツールからは参照しない |
-| `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
-| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator*.cs`)、書き出した公式データの読み取り (`Reference.cs`)、配布用 zip の作成 (`Packer.cs`) |
+| `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`・`ScreenDefs.cs` など)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
+| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator*.cs`)、書き出した公式データの読み取り (`Reference.cs`)、mp4 の形式と大きさの読み取り (`Mp4Info.cs`)、配布用 zip の作成 (`Packer.cs`) |
+| `src/ThirdParty/` | mp3 を展開する NLayer と、ogg を展開する NVorbis のソース (無改変)。プラグインと制作ツールに組み込む。取得元とハッシュは各フォルダの `provenance.json` |
 | `sample/scenario/` | 試作キャラ `lsa_test`・`lsa_test2` の定義・テキスト・仮画像・登場シナリオ |
 | `tools/make_placeholders.py` など `tools/make_*_placeholder.py` | 仮画像の生成スクリプト (Pillow) |
+| `tools/make_media_placeholders.py` | 画面と音の見本に使う仮の曲・声・動画・画像の生成スクリプト (Pillow と ffmpeg) |
 
 プラグイン本体の中身:
 
@@ -47,6 +49,15 @@
 | `ReferenceExport.cs` | 設定 `ExportReference`・`ExportDuelReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
 | `StoryCharacters.cs` | 会話シーン用のキャラ定義 (`StoryCharacterData`) を作り、立ち絵を Addressables を通さずに渡す。逆向きの絵があれば向きに応じて差し替える (`PortraitController.Show` / `SetupPortrait`) |
 | `ScenarioContent.cs` | `scenario/` の背景 (`backgrounds/*.png`、`StoryBackgrounds` から供給) ・テキスト (`text.ja.csv`)・画像 (PNG → Sprite)・シナリオ (`story/*.lua`、毎回読み直す) を読む |
+| `ScenarioAudio.cs` | 曲・効果音・環境音。wav は起動時に1つの SoundBank にまとめる。圧縮音源は `SoundLoader.cs` に渡す |
+| `SoundLoader.cs` | 圧縮音源・台詞の声・動画の音を別のスレッドで展開し、1つずつ SoundBank にして読み込む。使っていないものはメモリから外す |
+| `Audio/` | 音源の形式ごとの読み取り (`AudioFile.cs`・`WavFile.cs`) と、SoundBank の組み立て (`BankBuilder.cs`) |
+| `Voices.cs` | 台詞の声。`LuaManager.GetStoryText` が呼ばれた後に、その台詞の声を鳴らす |
+| `LineMark.cs` | 台詞の印。同じ `GetStoryText` の後に、このシナリオの台詞かどうかで絵を出し入れする |
+| `Videos.cs` | 動画。`CgVideoPanel.Open` に渡された名前が自前の動画のときだけ、本編の処理の代わりに再生する |
+| `OfficialPortraits.cs` | 公式キャラの表情。会話の画面にキャラを出す直前 (`StoryCharacterController.Setup`) に、本編の表情の一覧へ足す |
+| `TitleScreen.cs` | タイトル画面。本編や他の MOD の処理には割り込まず、セーブにある隣のキャラの番号を見て、自前の絵を出し入れする |
+| `MapPoints.cs` | 地図の地点。会話の画面に入ったときに、本編の地点を複製して足す |
 | `Plugin.cs` | 起動処理と試作用のキー操作 |
 
 ## ビルド
@@ -122,6 +133,12 @@ dotnet run --project tests/StoryResolution -c Release
 dotnet run --project tests/StoryDefs -c Release
 ```
 
+音源の展開・SoundBank の組み立て・mp4 の読み取りと、画面と音の定義の検査も、ゲームの DLL なしで確かめられます。
+
+```bash
+dotnet run --project tests/Media -c Release
+```
+
 プラグインは、本編の非公開のフィールドや割り込む先のメソッドを名前で指定しています。名前の間違いやゲームの更新による変更はビルドでは分からないので、導入済みのゲームの DLL と突き合わせます。プラグインを先にビルドしてください。ゲームは起動しません。
 
 ```bash
@@ -171,6 +188,16 @@ LOMAssistant 2.6.1のソースと導入済みDLLを確認。旧版では同じ`P
 dotnet build tests/AssistantCompatibility -c Release -p:GameDir="J:\path\to\LegendOfMortal"
 .\tests\AssistantCompatibility\bin\Release\AssistantCompatibility.exe "J:\path\to\LegendOfMortal" ".\src\LoMScenarioAddon\bin\Release\LoMScenarioAddon.dll"
 ```
+
+## 圧縮音源と動画の再生（2.5.04 の開発中）
+
+ゲームは Unity の音声出力を切っていて、音はすべて Wwise から出る。Wwise の圧縮形式 (Vorbis など) の SoundBank を作るには Wwise のツールが要るので、ogg と mp3 は 16bit PCM に展開してから、wav と同じ形の SoundBank にする。
+
+展開には NVorbis と NLayer を使う。どちらも C# だけで書かれた MIT ライセンスのライブラリで、ソースのまま組み込むので、配布する DLL は増えず、他の MOD が持つ同じ名前の DLL とも衝突しない。3分のステレオ音源を ffmpeg の結果と比べると、長さは同じで、先頭20秒の値の差は最大でも 16bit PCM の1段だった。
+
+ゲームに付属する Mono で3分のステレオ音源を展開すると、ogg は約1.0秒、mp3 は約2.2秒かかった。そのまま読むとゲームが止まるので、展開と SoundBank の組み立ては別のスレッドで行い、メインスレッドでは Wwise への読み込みだけをする。曲と環境音は、シナリオの Lua に名前が出てきた時点で読み込みを始める。本編が先に鳴らそうとした場合は、読み込みが終わったところで、まだその曲のままなら鳴らし直す。
+
+動画は、本編の `CgVideoPanel` と同じ `VideoPlayer` にファイルを直接渡して再生する。本編の処理は、再生の終わりの合図が来るまで待ち続ける。再生できない動画でシナリオが止まらないように、自前の動画では、準備に15秒かかるか、再生が10秒進まなければ、理由をログに出して先へ進む。
 
 ## Lua 判定の共有（2.5.02）
 
@@ -247,6 +274,5 @@ Lua 本文は従来どおり開始時にファイルから読む。次の読み�
 ## 未着手
 
 - 集団戦 (Battle) への追加キャラの登場 (敵が門派単位のアニメーション部品で組まれているため見送り)
-- 圧縮音声 (ogg など)。今は wav を無圧縮で埋め込む (Wwise の ADPCM なら 1/4 だが符号化器が要る)
 
 配布スクリプトは、そのビルドのプロジェクトソースと MoonSharp 2.0.0 のソースを ZIP に同梱する。MoonSharp ソースの取得にはネットワーク接続が必要。ライセンスの適用範囲は [ライセンスと再配布](licensing.md) を参照。

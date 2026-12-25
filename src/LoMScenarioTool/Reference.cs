@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using LoMScenarioAddon.Shared;
 
 namespace LoMScenarioTool
@@ -45,6 +46,17 @@ namespace LoMScenarioTool
         {
             return Has("story", name) ? File.ReadAllText(Path.Combine(Path.Combine(_dir, ReferenceFiles.StoryFolder), name + ".lua"), Encoding.UTF8) : null;
         }
+
+        /// <summary>公式シナリオのどれかに、このキーの台詞があるか。</summary>
+        public bool HasLine(string key)
+        {
+            if (_lines == null)
+                _lines = new HashSet<string>(_names["story"].SelectMany(name => LineCall.Matches(Story(name)).Cast<Match>().Select(m => m.Groups[1].Value)), StringComparer.Ordinal);
+            return _lines.Contains(key);
+        }
+
+        private static readonly Regex LineCall = new Regex(@"\bGetStoryText\s*\(\s*[""']([^""'\n]+)[""']");
+        private HashSet<string> _lines;
 
         private HashSet<string> Names(string kind)
         {

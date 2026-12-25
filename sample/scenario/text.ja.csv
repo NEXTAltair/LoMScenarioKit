@@ -42,6 +42,8 @@ Library/Desc/lsa_cg_test,"旅立ちの前夜
 三人は焚き火を囲み
 夜更けまで語り合った
 （試作のCG）"
+Story/lsa_media_hello,声の見本だ。この台詞は、本文を text.ja.csv に書いてある。
+Map/lsa_inn,宿
 Misc/Title/lsa_tea,客人の茶葉
 Misc/Name/lsa_tea,客人の茶葉
 Misc/Desc/lsa_tea,"客人が旅先で手に入れた茶葉。食堂でいれられる。

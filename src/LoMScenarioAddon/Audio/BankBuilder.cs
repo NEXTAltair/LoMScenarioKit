@@ -63,58 +63,26 @@ namespace LoMScenarioAddon.Audio
         // 自前の中身の ID (本編と重ならないよう名前空間を付けてハッシュ)
         private static uint LocalId(string kind, string eventName) => Hash("LoMScenarioAddon/" + kind + "/" + eventName);
 
+        /// <summary>バンクを作る。曲は大きいので、出来上がりの大きさの配列を1つだけ用意して書き込む。</summary>
         public byte[] Build()
         {
-            var media = _entries.Select(e => (Id: LocalId("media", e.EventName), Wem: BuildWem(e.Wav))).OrderBy(m => m.Id).ToList();
-            var ms = new MemoryStream();
-            var w = new BinaryWriter(ms);
-
-            // BKHD。DATA の中身が 16 バイト境界に来るように末尾を詰める (本編のバンクも同じ)
-            int didxSize = media.Count * 12;
-            int pad = (MediaAlignment - (8 + 20 + 8 + didxSize + 8) % MediaAlignment) % MediaAlignment;
-            Chunk(w, "BKHD", 20 + pad, () =>
-            {
-                w.Write(BankVersion);
-                w.Write(BankId);
-                w.Write(LanguageSfx);
-                w.Write((uint)MediaAlignment); // uAltValues: alignment=16, deviceAllocated=0
-                w.Write(ProjectId);
-                w.Write(new byte[pad]);
-            });
+            var media = _entries.Select(e => (Id: LocalId("media", e.EventName), e.Wav, Size: WemSize(e.Wav))).OrderBy(m => m.Id).ToList();
 
             var offsets = new List<int>();
-            int offset = 0;
+            int dataSize = 0;
             foreach (var m in media)
             {
-                offsets.Add(offset);
-                offset += m.Wem.Length;
+                offsets.Add(dataSize);
+                dataSize += m.Size;
                 if (m != media[media.Count - 1])
-                    offset += (MediaAlignment - offset % MediaAlignment) % MediaAlignment;
+                    dataSize += (MediaAlignment - dataSize % MediaAlignment) % MediaAlignment;
             }
-            Chunk(w, "DIDX", didxSize, () =>
-            {
-                for (int i = 0; i < media.Count; i++)
-                {
-                    w.Write(media[i].Id);
-                    w.Write((uint)offsets[i]);
-                    w.Write((uint)media[i].Wem.Length);
-                }
-            });
-            Chunk(w, "DATA", offset, () =>
-            {
-                long start = ms.Position;
-                for (int i = 0; i < media.Count; i++)
-                {
-                    w.Write(new byte[start + offsets[i] - ms.Position]);
-                    w.Write(media[i].Wem);
-                }
-            });
 
             var objects = new List<byte[]>();
             foreach (var e in _entries)
             {
                 uint mediaId = LocalId("media", e.EventName);
-                int wemSize = media.First(m => m.Id == mediaId).Wem.Length;
+                int wemSize = media.First(m => m.Id == mediaId).Size;
                 uint soundId = LocalId("sound", e.EventName);
                 objects.Add(HircObject(0x02, o => WriteSound(o, soundId, mediaId, wemSize, Hash(e.Bus), e.Loop)));
                 var actions = new List<uint>();
@@ -135,14 +103,48 @@ namespace LoMScenarioAddon.Audio
                         o.Write(a);
                 }));
             }
-            Chunk(w, "HIRC", 4 + objects.Sum(o => o.Length), () =>
+            int hircSize = 4 + objects.Sum(o => o.Length);
+
+            // BKHD。DATA の中身が 16 バイト境界に来るように末尾を詰める (本編のバンクも同じ)
+            int didxSize = media.Count * 12;
+            int pad = (MediaAlignment - (8 + 20 + 8 + didxSize + 8) % MediaAlignment) % MediaAlignment;
+            var bank = new byte[8 + 20 + pad + 8 + didxSize + 8 + dataSize + 8 + hircSize];
+            var ms = new MemoryStream(bank);
+            var w = new BinaryWriter(ms);
+            Chunk(w, "BKHD", 20 + pad, () =>
+            {
+                w.Write(BankVersion);
+                w.Write(BankId);
+                w.Write(LanguageSfx);
+                w.Write((uint)MediaAlignment); // uAltValues: alignment=16, deviceAllocated=0
+                w.Write(ProjectId);
+                w.Write(new byte[pad]);
+            });
+            Chunk(w, "DIDX", didxSize, () =>
+            {
+                for (int i = 0; i < media.Count; i++)
+                {
+                    w.Write(media[i].Id);
+                    w.Write((uint)offsets[i]);
+                    w.Write((uint)media[i].Size);
+                }
+            });
+            Chunk(w, "DATA", dataSize, () =>
+            {
+                long start = ms.Position;
+                for (int i = 0; i < media.Count; i++)
+                {
+                    w.Write(new byte[start + offsets[i] - ms.Position]);
+                    WriteWem(w, media[i].Wav);
+                }
+            });
+            Chunk(w, "HIRC", hircSize, () =>
             {
                 w.Write((uint)objects.Count);
                 foreach (var o in objects)
                     w.Write(o);
             });
-            w.Flush();
-            return ms.ToArray();
+            return bank;
         }
 
         private static void Chunk(BinaryWriter w, string tag, int size, Action body)
@@ -237,18 +239,29 @@ namespace LoMScenarioAddon.Audio
             o.Write(bankId);
         }
 
-        /// <summary>
-        /// PCM の wem。本編の SFX.bnk の中身と同じ形 (fmt は WAVE_FORMAT_EXTENSIBLE 風の 24 バイト + Wwise のチャンネル設定、JUNK で data を 64 バイト目に)。
-        /// </summary>
-        public static byte[] BuildWem(WavFile wav)
+        // wem の data の中身が始まる位置。data の中身が 16 バイト境界に来るよう JUNK で詰める (本編は 4 バイトの JUNK で 64 バイト目)
+        private static int WemHeaderSize(WavFile wav, out int junk)
         {
-            var ms = new MemoryStream();
-            var w = new BinaryWriter(ms);
+            int size = 12 + 8 + 24;
+            if (wav.SampleChunk != null)
+                size += 8 + wav.SampleChunk.Length + (wav.SampleChunk.Length & 1);
+            junk = (MediaAlignment - (size + 8 + 8) % MediaAlignment) % MediaAlignment;
+            return size + 8 + junk + 8;
+        }
+
+        private static int WemSize(WavFile wav) => WemHeaderSize(wav, out _) + wav.Pcm16.Length;
+
+        /// <summary>
+        /// PCM の wem。本編の SFX.bnk の中身と同じ形 (fmt は WAVE_FORMAT_EXTENSIBLE 風の 24 バイト + Wwise のチャンネル設定)。
+        /// </summary>
+        private static void WriteWem(BinaryWriter w, WavFile wav)
+        {
+            int header = WemHeaderSize(wav, out int junk);
             int blockAlign = wav.Channels * 2;
             // AkChannelConfig: 下位8bit=チャンネル数、8〜11bit=種類 (1=標準)、12bit〜=スピーカー配置 (モノ=FC, ステレオ=FL|FR)
             uint channelConfig = (uint)wav.Channels | (1u << 8) | ((wav.Channels == 1 ? 0x4u : 0x3u) << 12);
             w.Write(Encoding.ASCII.GetBytes("RIFF"));
-            w.Write(0u); // 後で埋める
+            w.Write((uint)(header + wav.Pcm16.Length - 8));
             w.Write(Encoding.ASCII.GetBytes("WAVE"));
             w.Write(Encoding.ASCII.GetBytes("fmt "));
             w.Write(24u);
@@ -269,18 +282,12 @@ namespace LoMScenarioAddon.Audio
                 if ((wav.SampleChunk.Length & 1) != 0)
                     w.Write((byte)0);
             }
-            // data の中身が 16 バイト境界に来るよう JUNK で詰める (本編は 4 バイトの JUNK で 64 バイト目)
-            int junk = (int)((16 - (ms.Position + 8 + 8) % 16) % 16);
             w.Write(Encoding.ASCII.GetBytes("JUNK"));
             w.Write((uint)junk);
             w.Write(new byte[junk]);
             w.Write(Encoding.ASCII.GetBytes("data"));
             w.Write((uint)wav.Pcm16.Length);
             w.Write(wav.Pcm16);
-            w.Flush();
-            byte[] result = ms.ToArray();
-            BitConverter.GetBytes((uint)(result.Length - 8)).CopyTo(result, 4);
-            return result;
         }
     }
 }

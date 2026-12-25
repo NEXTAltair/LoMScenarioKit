@@ -11,6 +11,15 @@
 5. Windows のゲーム環境で下の実機確認を行い、ゲームの版・BepInEx の版・結果を記録する。
 6. 公開する Git 履歴にゲーム内部資料や認証情報が含まれないことを確認する。
 
+## 2026-12-25 の確認状況（2.5.04 の開発中・画面と音）
+
+- 追加した項目は、曲・効果音・環境音の ogg と mp3、台詞の声 (`voices/`)、動画 (`videos/`)、公式キャラの表情 (`portraits/`)、`title_screen`、`line_mark`、`map_points`、Lua の `lsa.voice` と `lsa.set_title_partner`。
+- ゲームを起動せずに確認したこと: Release ビルドは警告0・エラー0、サンプルの検査はエラー0・警告0。`tests/Media` で、音源の展開とループ位置、組み立てた SoundBank の形式、mp4 の読み取り、書き間違いや素材の不足を検査ツールが知らせることを確かめた。`tests/StoryDefs` と `tests/GameMembers` を含む既存のテストも成功した。
+- SoundBank の組み立て方を変えたので、変更の前後で同じ wav から作った SoundBank を比べ、1バイトも違わないことを確認した。
+- `tests/AssistantCompatibility` で、割り込む先が LOMAssistant と重なっていないことを確認した。
+- 配布 ZIP に、サンプルの新しい素材と、NLayer・NVorbis のライセンスとソースが入っていることを確認した。
+- 実ゲームでは、追加した項目のどれもまだ動かしていない。音の出方と繰り返しのつなぎ目、動画の再生、表情・印・地点の位置と大きさ、タイトル画面の表示、新しい版の問い合わせは未確認。
+
 ## 2026-12-25 の確認状況（2.5.04 の開発中・決闘）
 
 - 追加した項目は、決闘の `events`・`background`・`keep_events`、`character` を省略した公式の敵、設定 `ExportDuelReference`。

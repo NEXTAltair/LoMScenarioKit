@@ -45,7 +45,7 @@ def package_source(destination):
     paths = [ROOT / p for p in LEGAL_FILES + ["README.md", ".gitignore", "editor",
              "Directory.Build.props", "Directory.Build.targets"]]
     extensions = {".cs", ".csproj", ".py", ".sh", ".md", ".txt", ".lua",
-                  ".json", ".csv", ".png", ".wav", ".rs", ".toml", ".lock", ".ico", ".ps1", ".cmd", ".html", ".svg", ".icns", ".ttc"}
+                  ".json", ".csv", ".png", ".wav", ".ogg", ".mp3", ".mp4", ".rs", ".toml", ".lock", ".ico", ".ps1", ".cmd", ".html", ".svg", ".icns", ".ttc"}
     for folder in ["src", "tools", "tests", "docs", "licenses", "sample"]:
         for path in (ROOT / folder).rglob("*"):
             if any(p in {"bin", "obj", "target", "__pycache__"} or p.startswith(".")
@@ -104,7 +104,8 @@ def build(game, do_install=False):
     # ライセンスを未決定のまま配布物を生成しない。
     for rel in LEGAL_FILES + ["licenses/MoonSharp.txt", "licenses/GPL-3.0.txt",
                              "licenses/CC-BY-NC-SA-4.0.txt", "licenses/Plugin-DD2.txt",
-                             "licenses/lom_modkit.txt", "sample/scenario/LICENSE"]:
+                             "licenses/lom_modkit.txt", "licenses/NLayer.txt", "licenses/NVorbis.txt",
+                             "sample/scenario/LICENSE"]:
         if not (ROOT / rel).is_file():
             raise RuntimeError(f"配布に必要な文書がありません: {rel}")
     if do_install:

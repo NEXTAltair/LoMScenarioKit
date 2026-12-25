@@ -272,6 +272,31 @@ namespace LoMScenarioAddon
             return sprite;
         }
 
+        /// <summary>公式キャラに足す表情。portraits/&lt;公式キャラの ID&gt;/&lt;表情&gt;.png。無ければ null。</summary>
+        public Dictionary<string, Sprite> GetOfficialPortraits(string characterKey)
+        {
+            if (_officialPortraits.TryGetValue(characterKey, out var cached))
+                return cached;
+            string dir = Path.Combine(Path.Combine(_dir, "portraits"), characterKey);
+            Dictionary<string, Sprite> moods = null;
+            if (Directory.Exists(dir))
+            {
+                moods = new Dictionary<string, Sprite>();
+                foreach (var path in Directory.GetFiles(dir, "*.png"))
+                {
+                    string mood = Path.GetFileNameWithoutExtension(path);
+                    // 公式の立ち絵とは別名にする (StoryCharacterController は名前で重複を判定する)
+                    var sprite = LoadSprite(path, $"LSA_{characterKey}_{mood}");
+                    if (sprite != null)
+                        moods[mood] = sprite;
+                }
+            }
+            _officialPortraits[characterKey] = moods;
+            return moods;
+        }
+
+        private readonly Dictionary<string, Dictionary<string, Sprite>> _officialPortraits = new Dictionary<string, Dictionary<string, Sprite>>();
+
         /// <summary>
         /// 自前の背景。backgrounds/&lt;背景名&gt;.png をすべて読む。本編の背景は 1920x1080・PPU 100・中央基準なので、
         /// どの解像度でも同じ高さで描かれるよう PPU を合わせる (横幅は 16:9 を推奨)。
@@ -344,6 +369,22 @@ namespace LoMScenarioAddon
             _portraits[cacheKey] = sprite;
             return sprite;
         }
+
+        /// <summary>タイトル画面のキャラの絵。title/&lt;ID&gt;.png の 1 枚か、title/&lt;ID&gt;_0.png からの続き番号。</summary>
+        public List<Sprite> GetTitleFrames(string id)
+        {
+            if (_titleFrames.TryGetValue(id, out var cached))
+                return cached;
+            string dir = Path.Combine(_dir, "title");
+            var paths = File.Exists(Path.Combine(dir, id + ".png"))
+                ? new List<string> { Path.Combine(dir, id + ".png") }
+                : Enumerable.Range(0, 1000).Select(i => Path.Combine(dir, $"{id}_{i}.png")).TakeWhile(File.Exists).ToList();
+            if (paths.Count == 0)
+                Plugin.Log.LogWarning($"image not found: {Path.Combine(dir, id + ".png")} (or {id}_0.png)");
+            return _titleFrames[id] = paths.Select(path => LoadSprite(path, "title_" + Path.GetFileNameWithoutExtension(path))).Where(sprite => sprite != null).ToList();
+        }
+
+        private readonly Dictionary<string, List<Sprite>> _titleFrames = new Dictionary<string, List<Sprite>>();
 
         /// <summary>エンディングの挿絵。endings/&lt;エンディングID&gt;.png (公式は 480x700)。無ければ null。</summary>
         public Sprite GetEndingPicture(string endingId)
