@@ -18,25 +18,23 @@ namespace LoMScenarioAddon
             typeof(CheckPointManager).GetField("_condition", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static readonly Dictionary<string, ConditionResultItem> _built = new Dictionary<string, ConditionResultItem>();
-        private static readonly HashSet<string> _skipped = new HashSet<string>();
+        private static readonly HashSet<string> _warned = new HashSet<string>();
         private static readonly List<string> _building = new List<string>();
 
         /// <summary>自前の条件なら判定して true を返す (result に結果)。そうでなければ false (本編の処理に任せる)。</summary>
         internal static bool TryEvaluate(CheckPointManager manager, string name, out bool result)
         {
             result = false;
-            if (name == null || Plugin.Manifest == null || _skipped.Contains(name) || !Plugin.Manifest.Conditions.ContainsKey(name))
+            if (name == null || Plugin.Manifest == null || !Plugin.Manifest.Conditions.ContainsKey(name))
                 return false;
 
-            if (!_built.ContainsKey(name))
+            // 本編の条件が読み込まれていない画面 (訪問など) で先に組み立てていることがあるので、組み立て済みでも確かめる
+            var config = ConditionConfigField.GetValue(manager) as ConditionResultConfig;
+            if (config != null && config.List.Any(x => x != null && x.name == name))
             {
-                var config = ConditionConfigField.GetValue(manager) as ConditionResultConfig;
-                if (config != null && config.List.Any(x => x != null && x.name == name))
-                {
+                if (_warned.Add(name))
                     Plugin.Log.LogWarning($"condition '{name}' exists in the game, the game's one is used");
-                    _skipped.Add(name);
-                    return false;
-                }
+                return false;
             }
             if (!TryGetOwn(name, out var condition))
                 return false;

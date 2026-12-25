@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LoMScenarioAddon;
 using LoMScenarioAddon.Shared;
 using LoMScenarioTool;
 using MoonSharp.Interpreter;
@@ -21,6 +22,7 @@ internal static class Program
         {
             CheckAnchors();
             CheckPatchedFlow();
+            CheckPatchedScripts();
             CheckIncludes();
             CheckManifest();
             CheckDice();
@@ -108,6 +110,43 @@ internal static class Program
         Check(Run(Official, new[] { jump }, condition: false) == "start|same|same|?lsa_patch_j|end 1", "story patch is skipped when its condition fails");
         var replacedByStory = ScriptInsertion.From(new PatchDef { Id = "r", At = "log(\"start\")", Where = PatchPlace.Replace, Story = "lsa_x" }, null);
         Check(Run(Official, new[] { replacedByStory }) == "next lsa_x|init", "story patch can replace a line without a condition");
+    }
+
+    /// <summary>ゲームの中で、シナリオを始めるときの組み立て。</summary>
+    private static void CheckPatchedScripts()
+    {
+        Plugin.Manifest = Load(@"{ ""id"": ""x"", ""patches"": [
+            { ""id"": ""reply"", ""script"": ""replaced"", ""at"": ""やあ。"", ""where"": ""after"", ""code"": ""reply"" },
+            { ""id"": ""broken"", ""script"": ""replaced"", ""at"": ""またね。"", ""code"": ""broken"" },
+            { ""id"": ""official"", ""script"": ""official"", ""at"": ""やあ。"", ""where"": ""after"", ""code"": ""reply"" } ] }", out _);
+        Plugin.Content = new ScenarioContent();
+        Plugin.Content.PatchCodes["reply"] = "say(\"元気？\")";
+        Plugin.Content.PatchCodes["broken"] = "say(";
+        const string script = "say(\"やあ。\")\nsay(\"またね。\")";
+
+        // 公式シナリオを同名の story/ で置き換えていて、その台詞の文を目印にした差し込み
+        Plugin.Content.Stories["replaced"] = script;
+        Check(StoryPatches.TryGetPatchedScript("replaced", out var code) && Said(code) == "やあ。|元気？|またね。", "a line of a replaced script can be the anchor");
+        Check(!code.Contains("say(\""), "every line of a replaced script is keyed for read tracking");
+        Check(Plugin.Log.Errors.Count == 1 && Plugin.Log.Errors[0].Contains("'broken'"), "only the patch that does not compile is dropped: " + string.Join(" / ", Plugin.Log.Errors));
+
+        UnityEngine.Resources.Texts[StoryPatches.OfficialFolder + "/official"] = script;
+        Check(StoryPatches.TryGetPatchedScript("official", out code) && Said(code) == "やあ。|元気？|またね。", "an official script is patched");
+        Check(code.Contains("say(\"やあ。\")") && !code.Contains("元気？"), "only the inserted lines of an official script are keyed");
+        Check(!StoryPatches.TryGetPatchedScript("other", out _), "a script without patches is left to the game");
+    }
+
+    /// <summary>シナリオを流し、画面に出る台詞を返す。</summary>
+    private static string Said(string code)
+    {
+        var script = new Script(CoreModules.Preset_SoftSandbox);
+        var output = new List<string>();
+        script.Globals["say"] = (Action<string>)output.Add;
+        var lua = new Table(script);
+        lua["GetStoryText"] = (Func<string, string>)(key => Plugin.Content.Texts["Story/" + key]);
+        script.Globals["luamanager"] = lua;
+        script.DoString(code);
+        return string.Join("|", output);
     }
 
     private static void CheckIncludes()

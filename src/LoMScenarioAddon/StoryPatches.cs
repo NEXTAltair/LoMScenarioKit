@@ -43,9 +43,8 @@ namespace LoMScenarioAddon
             if (!IsTarget(name))
                 return false;
             // 公式シナリオを scenario/story の同名ファイルで置き換えていれば、それに差し込む
-            if (Plugin.Content.TryGetStory(name, out var source))
-                source = StoryTextKeys.Convert(name, source, Plugin.Content);
-            else
+            bool replaced = Plugin.Content.TryGetStory(name, out var source);
+            if (!replaced)
                 source = LoadOfficialScript(name);
             if (source == null)
             {
@@ -74,6 +73,9 @@ namespace LoMScenarioAddon
                 insertions.Add(ScriptInsertion.From(patch, body));
             }
             code = Build(name, source, insertions);
+            // 目印は書かれたままの本文から探すので、台詞の変換は差し込んだ後に行う
+            if (replaced)
+                code = StoryTextKeys.Convert(name, code, Plugin.Content);
             return true;
         }
 

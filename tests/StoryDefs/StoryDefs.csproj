@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Shared/*.cs" LinkBase="Shared" />
+    <Compile Include="../../src/LoMScenarioAddon/StoryPatches.cs;../../src/LoMScenarioAddon/StoryTextKeys.cs" LinkBase="Plugin" />
     <Compile Include="../../src/LoMScenarioTool/*.cs" Exclude="../../src/LoMScenarioTool/Program.cs" LinkBase="Tool" />
     <Compile Include="../../src/LoMScenarioAddon/Audio/WavFile.cs" LinkBase="Tool" />
     <!-- ゲーム (Fungus) と同じ Lua 実装 -->
