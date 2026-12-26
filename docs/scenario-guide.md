@@ -403,7 +403,7 @@ scenario/
 - wav と、`sounds/` の音は起動時に読み込み、ゲームを終えるまでメモリに置く。`music/` と `env/` の ogg・mp3 は、その名前を書いたシナリオが始まったときに読み込み、合計が 128MB を超えたら、しばらく鳴らしていないものをメモリから外す。外した曲は、次に鳴らすときに読み込み直すので、少し遅れて鳴り始める。長い曲は ogg か mp3 にするとよい。
 - 決闘の曲は `duels[].music` で指定する。
 
-前奏の後だけを繰り返す曲も作れる (実ゲームでは未確認)。繰り返す範囲は、wav なら smpl チャンク、ogg ならタグの `LOOPSTART` と `LOOPLENGTH` (または `LOOPEND`) に、サンプル数で書く。44.1kHz の曲で、前奏が2秒、繰り返しが6秒なら、次のように作る。
+前奏の後だけを繰り返す曲も作れる。繰り返す範囲は、wav なら smpl チャンク、ogg ならタグの `LOOPSTART` と `LOOPLENGTH` (または `LOOPEND`) に、サンプル数で書く。44.1kHz の曲で、前奏が2秒、繰り返しが6秒なら、次のように作る。
 
 ```
 ffmpeg -i theme.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=88200 -metadata LOOPLENGTH=264600 lsa_theme.ogg
