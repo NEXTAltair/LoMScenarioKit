@@ -65,6 +65,7 @@ BattleSkill/Desc/lsa_skill_slash,その場で前方を二度斬る。
 BattleSkill/Name/lsa_skill_shadow,影分身の乱舞
 BattleSkill/Desc/lsa_skill_shadow,小師妹の分身が五人現れ、近くの敵を攻撃する。
 DiceHeader/lsa_tea_brew,茶をいれる
+PlayerStat/cook,料理
 CombatTalking/lsa_test_spar_start,腕前を見せてもらおうか。
 Library/Title/lsa_ach_tea,茶のたしなみ
 Library/Desc/lsa_ach_tea,"客人に茶をいれて、うまいと言わせた。

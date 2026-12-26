@@ -100,3 +100,22 @@ fn result_node_compiles_and_cannot_continue_to_another_chapter() {
     story["nodes"][1]["next_script"] = json!("main");
     assert!(lom_core::validate::validate_story(&story).is_err());
 }
+
+#[test]
+fn full_screen_picture_passes_the_background_color_the_game_requires() {
+    let lua = |node: Value| {
+        lom_core::codegen::story_to_lua(
+            &json!({"id":"main","start":"show","nodes":[node,
+                {"id":"hide","type":"cg","action":"hide","kind":"big"},{"id":"end","type":"end"}]}),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let node = json!({"id":"show","type":"cg","action":"show","kind":"big","key":"road"});
+    assert!(lua(node.clone()).contains("\trunwait(mainui.ShowBigPicture(\"road\", 0))\n"));
+    let mut black = node;
+    black["color"] = json!(1);
+    assert!(lua(black).contains("\trunwait(mainui.ShowBigPicture(\"road\", 1))\n"));
+}

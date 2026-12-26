@@ -1058,6 +1058,10 @@ fn extra(n: &Value, ntype: &str, catalog: &Value) -> Result<()> {
                     _ => &["key"],
                 };
                 require(n, keys, "action=show")?;
+                ensure!(
+                    n["color"].is_null() || int_range(&n["color"], 0, 2),
+                    "字段 \"color\" 必须是 0（白）、1（黑）或 2（透明）"
+                );
             } else {
                 ensure!(
                     s(n, "kind") != "title",

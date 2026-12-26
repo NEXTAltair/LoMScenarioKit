@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
+using Lean.Localization;
 using LoMScenarioAddon.Shared;
 using Mortal.Story;
 using UnityEngine;
@@ -83,16 +84,20 @@ namespace LoMScenarioAddon
             if (template == null || !Plugin.Content.TryGetText("Map/" + def.Id, out var name))
                 return;
             var label = Object.Instantiate(template, names);
+            // 公式の地名には、地図を出すたびに訳を入れ直す部品が付いている。残すと複製元の地名に戻ってしまう
+            foreach (var localized in label.GetComponents<LeanLocalizedBehaviour>())
+                Object.DestroyImmediate(localized);
             label.name = def.Id;
             label.text = name;
-            label.alignment = TextAnchor.LowerCenter;
+            label.alignment = TextAnchor.LowerLeft;
             if (name.All(c => c < 0x1100)) // 英字は縦に並べず 1 行で書く (0x1100 からハングル・かな・漢字)
                 label.horizontalOverflow = HorizontalWrapMode.Overflow;
             var rect = label.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0f);
+            rect.pivot = Vector2.zero;
             rect.sizeDelta = new Vector2(template.rectTransform.sizeDelta.x, 200f);
-            rect.anchoredPosition = new Vector2((float)def.X, (float)def.Y + 10f);
+            // 点の真上に置くと、そこに立った主人公の絵に隠れるので、絵の幅の分だけ右へ寄せる
+            rect.anchoredPosition = new Vector2((float)def.X + 18f, (float)def.Y);
         }
     }
 }

@@ -403,7 +403,7 @@ scenario/
 - wav と、`sounds/` の音は起動時に読み込み、ゲームを終えるまでメモリに置く。`music/` と `env/` の ogg・mp3 は、その名前を書いたシナリオが始まったときに読み込み、合計が 128MB を超えたら、しばらく鳴らしていないものをメモリから外す。外した曲は、次に鳴らすときに読み込み直すので、少し遅れて鳴り始める。長い曲は ogg か mp3 にするとよい。
 - 決闘の曲は `duels[].music` で指定する。
 
-前奏の後だけを繰り返す曲も作れる (実ゲームでは未確認)。繰り返す範囲は、wav なら smpl チャンク、ogg ならタグの `LOOPSTART` と `LOOPLENGTH` (または `LOOPEND`) に、サンプル数で書く。44.1kHz の曲で、前奏が2秒、繰り返しが6秒なら、次のように作る。
+前奏の後だけを繰り返す曲も作れる。繰り返す範囲は、wav なら smpl チャンク、ogg ならタグの `LOOPSTART` と `LOOPLENGTH` (または `LOOPEND`) に、サンプル数で書く。44.1kHz の曲で、前奏が2秒、繰り返しが6秒なら、次のように作る。
 
 ```
 ffmpeg -i theme.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=88200 -metadata LOOPLENGTH=264600 lsa_theme.ogg
@@ -466,7 +466,7 @@ runblock(flowcharts.view, "view")
 
 | 種類 | 置き場所・定義 | Lua (本編と同じ書き方) |
 |---|---|---|
-| イベント CG (会話中の絵) | `pictures/<キー>.png` | `runwait(mainui.ShowPicture("<キー>"))` → `runwait(mainui.HidePicture())`。全画面は `ShowBigPicture`/`HideBigPicture`、アイテムの絵は `ShowItemPicture`/`HideItemPicture` |
+| イベント CG (会話中の絵) | `pictures/<キー>.png` | `runwait(mainui.ShowPicture("<キー>"))` → `runwait(mainui.HidePicture())`。全画面は `ShowBigPicture("<キー>", 1)`/`HideBigPicture()` (2つ目の値は絵の後ろの色で、0 が白、1 が黒、2 が透明。省略すると話がそこで止まる)、アイテムの絵は `ShowItemPicture`/`HideItemPicture` |
 | CG 画面 (本文付き・結局CG の一覧に記録) | `"cgs": ["<キー>"]`、絵は `cgs/<キー>.png`、本文は `Library/Desc/<キー>` | `runwait(cgpanel.Open("<キー>"))` |
 | 死亡エンディング (奪命譜に記録) | `"deaths": ["<キー>"]`、題名・本文は `Library/Title/<キー>`・`Library/Desc/<キー>` | `luamanager.ChangeScene("GameOver", "<キー>", "")` |
 
@@ -502,7 +502,7 @@ stage.show{character=characters.Get("brother3"), portrait=characters.GetPortrait
 
 | 項目 | 意味 |
 |---|---|
-| `label` | 左下に `title` と `version` を出すか。既定 true |
+| `label` | 左下の、ゲームの版の右に `title` と `version` を出すか。既定 true |
 | `update` | 新しい版を調べる GitHub のリポジトリ (`所有者/名前`)。省略すると調べない |
 | `partners` | 主人公の隣に出せるキャラの並び |
 
@@ -541,7 +541,7 @@ runwait(mainui.HideMap())
 
 - `x`・`y` は、地図の絵 (1920x1080) の中央からの位置。右と上が正の値になる。
 - `image` は印の絵 (`pictures/<名前>.png`)。省略すると、本編の都市と同じ印になる。
-- 地名は `Map/<id>` に書く。漢字やかなを含む地名は本編と同じ縦書き、英字だけの地名は横書きになる。書かなければ印だけが出る。
+- 地名は `Map/<id>` に書く。点の右側に出る。漢字やかなを含む地名は本編と同じ縦書き、英字だけの地名は横書きになる。書かなければ印だけが出る。
 - 無い名前を `ShowMap` に書くと、シナリオがそこで止まる。検査ツールで確かめておく。
 
 位置を決めるときの目安になる、本編のおもな地点:
@@ -825,7 +825,7 @@ if result == 1 then
 - `lsa.dice` の2番目には、結果ごとに画面へ出す文を `results` と同じ順・同じ数で書く。`Story/<文>` というキーが `text.<言語>.csv` にあれば、その訳が出る。
 - 足す値は、好感度・天賦・フラグなら値 × `rate`。能力値は、画面に段階の名前が出るものだと、値の代わりに段階で決まる (中央の段階が 0、1段階ごとに 10 ずつ増減して、それに `rate` を掛ける)。
 - 2周目以降は、遊ぶ人が画面のボタンで出目の範囲を -50〜50 か 50〜150 に変えられることがある (本編の特典)。加算でも範囲の外へ出るので、`results` は合計が 0 未満や 100 以上でもどれかに当てはまるように書く。
-- フラグを足すときは、内訳に出す名前を `Flag/Name/<フラグ>` に書く。
+- フラグを足すときは、内訳に出す名前を `Flag/Name/<フラグ>` に書く。能力値のうち、`cook` のように公式の名前が無いものは `PlayerStat/<能力値>` に書く。
 
 ### Lua で使える追加の関数 (lsa)
 

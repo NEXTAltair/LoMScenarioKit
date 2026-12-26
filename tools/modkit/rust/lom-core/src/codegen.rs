@@ -731,11 +731,15 @@ fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
                     "family" => &["key", "key2", "n1", "n2"],
                     _ => &["key"],
                 };
-                let args = fields
+                let mut args = fields
                     .iter()
                     .map(|k| val(&node[*k]))
                     .collect::<Vec<_>>()
                     .join(", ");
+                if name == "BigPicture" {
+                    // 絵の後ろの色。ゲームが必ず要求し、省くと話がそこで止まる
+                    args = format!("{args}, {}", n(node, "color", json!(0)));
+                }
                 out.push(if name == "Title" {
                     format!("\tmainui.DisplayTitle({args})")
                 } else {

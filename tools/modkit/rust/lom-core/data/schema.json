@@ -210,7 +210,8 @@
         "key": "str",
         "key2": "str",
         "n1": "num",
-        "n2": "num"
+        "n2": "num",
+        "color": "num"
       }
     },
     "dim": {

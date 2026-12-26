@@ -185,6 +185,7 @@
   "field.key2": "Parameter key2",
   "field.n1": "Value n1",
   "field.n2": "Value n2",
+  "field.cg.color": "Color behind the large image (0 white / 1 black / 2 clear)",
   "field.dimmed": "Dimmed",
   "field.angle": "Angle",
   "field.day_type": "Lighting",

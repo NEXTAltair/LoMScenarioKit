@@ -352,7 +352,8 @@ internal static class Program
         ["text.ja.csv"] = "Story/my_line,x\nMap/my_inn,x\n",
         ["story/my_s.lua"] = "say(luamanager.GetStoryText(\"my_line\"))\nlsa.voice(\"my_inline\")\nsay(\"x\")\nrunwait(cgvideopanel.Open(\"my_movie\", 0.5))\n" +
                              "runwait(mainui.ShowMap(\"my_inn\", \"my_inn\"))\nlsa.set_title_partner(\"my_still\")\nlsa.set_title_partner(\"my_moving\")\n" +
-                             "characters.LoadCharacterPortrait(\"brother3\", \"my_grin\")\nluamanager.PlayMusic(\"my_song\")\n",
+                             "characters.LoadCharacterPortrait(\"brother3\", \"my_grin\")\nluamanager.PlayMusic(\"my_song\")\n" +
+                             "runwait(mainui.ShowBigPicture(\"my_mark\", 1))\nrunwait(mainui.HideBigPicture())\n",
         ["music/my_song.ogg"] = Sample("music/lsa_night.ogg"),
         ["voices/my_line.ogg"] = Sample("voices/lsa_media_hello.ogg"),
         ["voices/my_inline.mp3"] = Sample("voices/lsa_media_smile.mp3"),
@@ -398,6 +399,7 @@ internal static class Program
             ("portraits/my_x.png: 公式キャラの ID のフォルダに入れる", Level.Warning, f => f["portraits/my_x.png"] = Sample("title/lsa_test_0.png")),
             ("portraits/brother3/my_sad.png: どのシナリオからも呼ばれていない", Level.Info, f => f["portraits/brother3/my_sad.png"] = Sample("title/lsa_test_0.png")),
             ("地図の地点 (scenario.json の map_points) 'my_inm' はこのシナリオに無い", Level.Warning, f => f["story/my_s.lua"] += "runwait(mainui.ShowMap(\"Home\", \"my_inm\"))\n"),
+            ("ShowBigPicture に渡す値が足りない", Level.Error, f => f["story/my_s.lua"] = ((string)f["story/my_s.lua"]).Replace("(\"my_mark\", 1)", "(\"my_mark\")")),
             ("'my_nobody' は scenario.json の title_screen の partners に無い", Level.Warning, f => f["story/my_s.lua"] += "lsa.set_title_partner(\"my_nobody\")\n"),
         })
         {
