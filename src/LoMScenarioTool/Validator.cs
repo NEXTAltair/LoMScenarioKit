@@ -436,6 +436,8 @@ namespace LoMScenarioTool
             string where = $"{file} {call.Line}行目";
             string a0 = call.Args.Count > 0 ? call.Args[0] : null;
             string a1 = call.Args.Count > 1 ? call.Args[1] : null;
+            if (call.Name == "mainui.ShowBigPicture" && call.Args.Count < 2)
+                _r.Error(where, "ShowBigPicture に渡す値が足りない (話がここで止まる)。2 つ目に、絵の後ろの色を書く (0 白、1 黒、2 透明)");
             if (a0 == null && call.Name != "luamanager.SetTempScript")
                 return; // 変数を渡しているものは確かめない
             switch (call.Name)

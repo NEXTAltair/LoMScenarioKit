@@ -263,6 +263,7 @@
   "field.key2": "인자 key2",
   "field.n1": "수치 n1",
   "field.n2": "수치 n2",
+  "field.cg.color": "큰 그림 뒤의 색 (0 흰색 / 1 검정 / 2 투명)",
   "field.dimmed": "어둡게",
   "field.angle": "각도",
   "field.day_type": "환경",

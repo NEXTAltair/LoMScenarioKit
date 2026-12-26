@@ -29,8 +29,8 @@ say("……好きにしろ。")
 
 setsaydialog(saydialogs.narrative)
 setcharacter(narrative)
--- 全画面のイベント CG (pictures/lsa_pic_road.png)
-runwait(mainui.ShowBigPicture("lsa_pic_road"))
+-- 全画面のイベント CG (pictures/lsa_pic_road.png)。2 つ目は絵の後ろの色 (0 白、1 黒、2 透明)
+runwait(mainui.ShowBigPicture("lsa_pic_road", 1))
 say("こうして三人は、唐門を後にした。")
 runwait(mainui.HideBigPicture())
 

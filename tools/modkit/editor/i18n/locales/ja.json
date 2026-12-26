@@ -263,6 +263,7 @@
   "field.key2": "パラメータ key2",
   "field.n1": "数値 n1",
   "field.n2": "数値 n2",
+  "field.cg.color": "大画像の後ろの色（0 白 / 1 黒 / 2 透明）",
   "field.dimmed": "暗転",
   "field.angle": "角度",
   "field.day_type": "環境",

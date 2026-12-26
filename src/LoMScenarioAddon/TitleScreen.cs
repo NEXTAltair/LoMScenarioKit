@@ -34,6 +34,8 @@ namespace LoMScenarioAddon
         private readonly List<Partner> _partners = new List<Partner>();
         private GameObject _player;
         private bool _playerHidden;
+        private readonly List<Text> _texts = new List<Text>();
+        private Text _version;
 
         /// <summary>タイトル画面に入ったとき。</summary>
         internal static void OnTitleScene(bool checkUpdate)
@@ -108,10 +110,19 @@ namespace LoMScenarioAddon
             _player.SetActive(!hidePlayer);
         }
 
-        /// <summary>左下の版の表示のすぐ上に、同じ字体で出す。</summary>
+        // 本編の版の文字には、他の MOD が後から自分の版を書き足す。その長さに合わせて右へずらす
+        private void LateUpdate()
+        {
+            foreach (var text in _texts)
+                text.rectTransform.anchoredPosition = new Vector2(
+                    _version.rectTransform.anchoredPosition.x + _version.preferredWidth + _version.fontSize, text.rectTransform.anchoredPosition.y);
+        }
+
+        /// <summary>左下の版の表示の右に、同じ字体で出す。すぐ上は、日本語化 MOD の「更新」ボタンが使う。</summary>
         private IEnumerator ShowLabel(TitleScreenDef def, Text version, bool checkUpdate)
         {
-            float y = version.rectTransform.anchoredPosition.y + version.rectTransform.rect.height;
+            _version = version;
+            float y = version.rectTransform.anchoredPosition.y;
             string name = $"{Plugin.Manifest.Title ?? Plugin.Manifest.Id} {Plugin.Manifest.Version}".Trim();
             if (def.Label && name.Length > 0)
             {
@@ -134,7 +145,7 @@ namespace LoMScenarioAddon
             button.onClick.AddListener(() => Application.OpenURL($"https://github.com/{def.Update}/releases/latest"));
         }
 
-        private static Text AddText(Text version, string content, float y)
+        private Text AddText(Text version, string content, float y)
         {
             var text = new GameObject("LoMScenarioAddon_Text", typeof(RectTransform)).AddComponent<Text>();
             text.transform.SetParent(version.transform.parent, false);
@@ -148,9 +159,10 @@ namespace LoMScenarioAddon
             text.text = content;
             var rect = text.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
-            rect.anchoredPosition = new Vector2(version.rectTransform.anchoredPosition.x, y);
+            rect.anchoredPosition = new Vector2(0, y); // 横の位置は LateUpdate で決める
             // 押せる範囲が文字の外へ広がらないよう、文字の幅に合わせる
             rect.sizeDelta = new Vector2(text.preferredWidth, version.rectTransform.rect.height);
+            _texts.Add(text);
             return text;
         }
 

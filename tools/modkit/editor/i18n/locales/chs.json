@@ -263,6 +263,7 @@
   "field.key2": "参数 key2",
   "field.n1": "数值 n1",
   "field.n2": "数值 n2",
+  "field.cg.color": "大图底色（0 白 / 1 黑 / 2 透明）",
   "field.dimmed": "压暗",
   "field.angle": "角度",
   "field.day_type": "环境",
