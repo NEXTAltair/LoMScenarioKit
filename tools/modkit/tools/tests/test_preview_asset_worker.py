@@ -33,6 +33,16 @@ class PreviewWorkerTest(unittest.TestCase):
         chars = {"player": {"name": "赵活", "first": "normal", "portraits": {"normal": "normal", "smile": "normal", "bad": "missing"}}}
         return game, output, addresses, chars
 
+    def test_trimmed_sprite_keeps_the_margin_the_game_lays_out(self):
+        sprite = SimpleNamespace(
+            image=Image.new("RGBA", (30, 40), (255, 0, 0, 255)),
+            m_Rect=SimpleNamespace(width=50.0, height=100.0),
+            m_RD=SimpleNamespace(textureRectOffset=SimpleNamespace(x=5.0, y=0.0)),
+        )
+        image = worker.full_sprite_image(sprite)
+        self.assertEqual(image.size, (50, 100))
+        self.assertEqual(image.getbbox(), (5, 60, 35, 100))
+
     def test_aliases_share_png_and_failures_never_create_broken_mappings(self):
         with TemporaryDirectory() as folder:
             game, output, addresses, chars = self.fixture(Path(folder))

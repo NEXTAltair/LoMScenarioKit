@@ -519,13 +519,21 @@ mod playback_regression_tests {
     }
 }
 
-fn position(positions: &Value, name: &str) -> (f64, f64) {
+/// 立ち位置の定義。名前の大文字小文字は区別しない (`Talk` だけが小文字を含む)。
+fn position_entry<'a>(positions: &'a Value, name: &str) -> &'a Value {
     let key = if name.eq_ignore_ascii_case("c") {
-        "M".to_owned()
+        "M"
     } else {
-        name.to_uppercase()
+        name
     };
-    let entry = &positions["positions"][key];
+    positions["positions"]
+        .as_object()
+        .and_then(|all| all.iter().find(|(name, _)| name.eq_ignore_ascii_case(key)))
+        .map_or(&Value::Null, |(_, entry)| entry)
+}
+
+fn position(positions: &Value, name: &str) -> (f64, f64) {
+    let entry = position_entry(positions, name);
     (number(entry, "x", 0.5), number(entry, "feet", 1.003))
 }
 
@@ -601,6 +609,19 @@ fn simulate_frame(story: &Value, target: &str, elapsed: f64, positions: &Value) 
         }
     }
     state
+}
+
+/// ゲームは立ち位置の枠 (1920x1080 の Canvas 上、下辺中央が足元) に、立ち絵を縦横比を保って
+/// 中央合わせで収める (PortraitController の preserveAspect)。`scale` は足元側の辺を動かさない。
+fn portrait_rect(canvas: Rect, feet: Pos2, slot: Vec2, image: Vec2, scale: f32) -> Rect {
+    let slot = Vec2::new(
+        slot.x * canvas.width() / 1920.0,
+        slot.y * canvas.height() / 1080.0,
+    );
+    let fit = image * (slot.x / image.x).min(slot.y / image.y);
+    let size = fit * scale;
+    let bottom = feet.y - (slot.y - fit.y) / 2.0;
+    Rect::from_min_size(Pos2::new(feet.x - size.x / 2.0, bottom - size.y), size)
 }
 
 fn blackout_rect(rect: Rect, amount: f64, direction: &str) -> Rect {
@@ -854,6 +875,14 @@ impl Preview {
         let (x, feet) = position(&self.positions, pos);
         (x as f32, feet as f32)
     }
+    /// 立ち位置の枠の大きさ (1920x1080 基準)。ほとんどの位置は画面全体と同じ。
+    fn slot_size(&self, pos: &str) -> Vec2 {
+        let entry = position_entry(&self.positions, pos);
+        Vec2::new(
+            number(entry, "width", 1920.0) as f32,
+            number(entry, "height", 1080.0) as f32,
+        )
+    }
     fn ui_texture(&mut self, ctx: &egui::Context, p: &Project, key: &str) -> Option<TextureHandle> {
         let path = self.mapping["ui"][key].as_str()?.to_owned();
         self.texture(ctx, p, &path, false, "")
@@ -941,17 +970,18 @@ impl Preview {
                         rect.left()
                             + rect.width() * x
                             + number(a, "offset_x", 0.0) as f32 * rect.width() / 1920.0,
-                        rect.bottom() - rect.height() * 0.02 + rect.height() * (feet - 1.003)
+                        rect.top() + rect.height() * feet
                             - number(a, "offset_y", 0.0) as f32 * rect.height() / 1080.0,
                     );
                     if let Some((tex, meta)) =
                         self.texture(&ctx, p, lookup, true, text(a, "portrait"))
                     {
-                        let h = rect.height() * 0.78 * number(&meta, "scale", 100.0) as f32 / 100.0;
-                        let w = h * tex.size_vec2().x / tex.size_vec2().y;
-                        let dest = Rect::from_min_size(
-                            Pos2::new(base.x - w / 2.0, base.y - h),
-                            Vec2::new(w, h),
+                        let dest = portrait_rect(
+                            rect,
+                            base,
+                            self.slot_size(text(a, "position")),
+                            tex.size_vec2(),
+                            number(&meta, "scale", 100.0) as f32 / 100.0,
                         );
                         let art_left = meta["art_facing"].as_str().unwrap_or("left") != "right";
                         let flipped = (text(a, "facing") == "left") != art_left;
@@ -966,7 +996,8 @@ impl Preview {
                             tex.id(),
                             dest,
                             base,
-                            number(a, "rotation", 0.0) as f32,
+                            // Unity の Z 回転は反時計回りが正。egui は時計回りが正。
+                            -number(a, "rotation", 0.0) as f32,
                             flipped,
                             color,
                         );
@@ -1682,6 +1713,24 @@ mod tests {
         preview.set_library(root.path()).unwrap();
         assert_eq!(preview.library, root.path());
     }
+    #[test]
+    fn portraits_fill_the_position_slot_like_in_the_game() {
+        let canvas = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(960.0, 540.0));
+        let feet = Pos2::new(490.0, 560.0);
+        let screen = Vec2::new(1920.0, 1080.0);
+        // 公式の立ち絵 (1300x1700) は画面の高さいっぱいになる。
+        let tall = portrait_rect(canvas, feet, screen, Vec2::new(1300.0, 1700.0), 1.0);
+        assert!((tall.height() - 540.0).abs() < 0.01);
+        assert!((tall.bottom() - 560.0).abs() < 0.01);
+        // 横長の絵は枠の幅で決まり、縦は枠の中央に来る。
+        let wide = portrait_rect(canvas, feet, screen, Vec2::new(2000.0, 500.0), 1.0);
+        assert!((wide.width() - 960.0).abs() < 0.01);
+        assert!((wide.center().y - 290.0).abs() < 0.01);
+        let preview = Preview::new(Path::new("."));
+        assert_eq!(preview.slot_size("Talk"), Vec2::new(1920.0, 1245.0));
+        assert!((preview.anchor("Talk").0 - 0.253646).abs() < 1e-5);
+    }
+
     #[test]
     fn blackout_survives_background_change_and_parallel_placement_until_reveal() {
         let story = json!({"id":"main","start":"cover","nodes":[

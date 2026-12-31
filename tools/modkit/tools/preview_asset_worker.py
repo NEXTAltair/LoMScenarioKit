@@ -38,6 +38,25 @@ UI_SPRITES = {
 }
 
 
+def full_sprite_image(sprite):
+    """UnityPy drops the transparent margin trimmed from a sprite. The game lays
+    portraits out by the untrimmed rect, so put the margin back."""
+    from PIL import Image
+
+    image = sprite.image
+    rect = getattr(sprite, "m_Rect", None)
+    if rect is None:
+        return image
+    size = (round(rect.width), round(rect.height))
+    if image.size == size:
+        return image
+    offset = sprite.m_RD.textureRectOffset
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    # Unity offsets are measured from the bottom left.
+    canvas.paste(image.convert("RGBA"), (round(offset.x), size[1] - round(offset.y) - image.height))
+    return canvas
+
+
 def extract_ui(data, output, max_size):
     import UnityPy
     from PIL import Image
@@ -126,7 +145,7 @@ def extract(game, output, max_size):
                 raise ValueError("游戏资源目录中没有对应的素材包")
             environment = load_bundle(bundle)
             internal = addresses.asset_paths.get(address, address)
-            image = probe.resolve_sprite(environment, internal).read().image
+            image = full_sprite_image(probe.resolve_sprite(environment, internal).read())
             image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
             path = output / relative
             path.parent.mkdir(parents=True, exist_ok=True)
