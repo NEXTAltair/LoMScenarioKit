@@ -128,12 +128,17 @@ impl Catalog {
                 }
                 ["characters", id, "portraits", file] => {
                     let name = file.trim_end_matches(".png");
-                    if name != "normal" {
-                        portraits.entry(id).or_default().push(name.into());
+                    let names = portraits.entry(id).or_default();
+                    if !names.iter().any(|n| n == name) {
+                        names.push(name.into());
                     }
                 }
                 _ => {}
             }
+        }
+        // Drop the rows of the previously opened project before replacing them.
+        if let Some(rows) = self.data["characters"].as_array_mut() {
+            rows.retain(|row| !self.addon_characters.contains(row));
         }
         self.addon_characters = portraits
             .into_iter()
@@ -1809,6 +1814,28 @@ pub fn value_editor(ui: &mut Ui, label: &str, value: &mut Value, depth: usize) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switching_projects_drops_the_previous_addon_characters() {
+        let mut first = lom_core::project::Project::new();
+        first
+            .addon_files
+            .insert("characters/hero/portraits/normal.png".into(), Vec::new());
+        let mut catalog = Catalog::new();
+        let node = json!({"type":"say","character":"hero"});
+        catalog.set_addon_characters(&first);
+        let has_hero = |catalog: &Catalog| {
+            catalog
+                .options("character", &node, &[], &[])
+                .iter()
+                .any(|(id, _)| id == "hero")
+        };
+        assert!(has_hero(&catalog));
+        assert_eq!(catalog.options("portrait", &node, &[], &[])[0].0, "normal");
+        catalog.sync_assets(&Default::default());
+        catalog.set_addon_characters(&lom_core::project::Project::new());
+        assert!(!has_hero(&catalog));
+    }
+
     #[test]
     fn important_characters_group_appearances_and_filter_expressions_by_real_id() {
         let catalog = Catalog::new();

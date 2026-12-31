@@ -438,6 +438,19 @@ mod playback_regression_tests {
     use super::*;
 
     #[test]
+    fn a_normal_portrait_file_wins_over_the_avatar_like_in_the_game() {
+        let mut project = Project::new();
+        for (path, bytes) in [("avatar.png", "avatar"), ("portraits/normal.png", "normal")] {
+            project
+                .addon_files
+                .insert(format!("characters/hero/{path}"), bytes.into());
+        }
+        let preview = Preview::new(Path::new("."));
+        let image = preview.character_image(&project, "hero", "normal");
+        assert_eq!(image.unwrap(), b"normal");
+    }
+
+    #[test]
     fn speech_shows_its_speaker_without_show_and_keeps_existing_placement() {
         let story = json!({"start":"talk","nodes":[
             {"id":"talk","type":"say","character":"大媽2","portrait":"angry","text":"test"},
@@ -729,11 +742,10 @@ impl Preview {
                     .get(&path)
                     .map(|b| (format!("project:{path}"), b.clone(), json!({})))
             };
-            let found = (portrait != "normal")
-                .then(|| own(format!("portraits/{portrait}.png")))
-                .flatten()
-                .or_else(|| own("avatar.png".into()))
-                .or_else(|| own("portraits/normal.png".into()));
+            // Same order as the plugin: portraits/ first, avatar.png stands in for normal.
+            let found = own(format!("portraits/{portrait}.png"))
+                .or_else(|| own("portraits/normal.png".into()))
+                .or_else(|| own("avatar.png".into()));
             if found.is_some() {
                 return found;
             }
