@@ -1,0 +1,3 @@
+# 第三者のソースは無改変で置くため、ここだけで出る警告は設定で抑える。
+[*.cs]
+dotnet_diagnostic.CA2265.severity = none

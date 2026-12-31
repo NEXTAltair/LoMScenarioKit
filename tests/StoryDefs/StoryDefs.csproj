@@ -2,7 +2,7 @@
   <!-- scenario.json の読み込み、公式シナリオへの差し込み、検査ツールの判定。ゲームの DLL は使わない -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
   </PropertyGroup>
   <ItemGroup>

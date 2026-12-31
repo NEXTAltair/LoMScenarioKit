@@ -2,7 +2,7 @@
   <!-- 決闘のイベントの条件の判定と、行う順番・1 回だけ・途中のエラーの扱い。ゲームの DLL の型だけを使い、ゲーム (Unity) は起動しない -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
   </PropertyGroup>
   <ItemGroup>
