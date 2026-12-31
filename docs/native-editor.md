@@ -203,6 +203,8 @@ cargo run --locked --manifest-path tools/modkit/Cargo.toml -p lom-editor
 
 画像の一括抽出は立ち絵・表情・背景・会話枠・選択肢・送りマークが対象で、原則長辺1024pxに縮小します。音楽は再生時に曲ごとに取り出すため、画像を抽出し直す必要はありません。ゲーム内では素材IDを使って本体の素材を読み込みます。
 
+2026-12-31 より前に抽出した素材では、一部の立ち絵がプレビューで実際より大きく表示されます。もう一度抽出してください。
+
 画像はWindowsでは`%APPDATA%/LoMScenarioKit/game-previews/`、Linux・WSLでは`~/.local/share/LoMScenarioKit/game-previews/`、macOSでは`~/Library/Application Support/LoMScenarioKit/game-previews/`へ保存します。ゲーム本体は読み取り専用で扱い、抽出画像を作品や配布物へ自動で追加しません。以前の素材フォルダーも上書きしません。
 
 会話枠は通常会話・心の声・語りに、選択肢は通常時とホバー時に適用します。中央表示は従来どおりです。古い素材庫を使っている場合は、一度抽出し直すと会話UIも反映されます。画像がない場合は従来の簡易表示を使います。
