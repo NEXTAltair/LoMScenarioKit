@@ -46,6 +46,9 @@ class PreviewWorkerTest(unittest.TestCase):
     def test_aliases_share_png_and_failures_never_create_broken_mappings(self):
         with TemporaryDirectory() as folder:
             game, output, addresses, chars = self.fixture(Path(folder))
+            font = game / worker.JP_MOD_FONT
+            font.parent.mkdir(parents=True)
+            font.write_bytes(b"OTTOfixture")
             calls = []
 
             def sprite(env, address):
@@ -55,6 +58,8 @@ class PreviewWorkerTest(unittest.TestCase):
             with patch.object(probe, "parse_catalog", return_value=addresses), patch.object(probe, "load_sa2", return_value=(chars, {"room": {"address": "view"}, "alias": {"address": "view"}})), patch.object(probe, "resolve_sprite", side_effect=sprite), patch("UnityPy.load", return_value=SimpleNamespace(objects=self.ui_sprites())), contextlib.redirect_stdout(io.StringIO()) as stdout:
                 report = worker.extract(game, output, 128)
             mapping = json.loads((output / "preview_map.json").read_text())
+            self.assertEqual(set(mapping["fonts"]), {"text", "name", "title"})
+            self.assertEqual((output / mapping["fonts"]["text"]).read_bytes(), b"OTTOfixture")
             portraits = mapping["characters"]["player"]["portraits"]
             self.assertEqual(portraits["normal"], portraits["smile"])
             self.assertNotIn("bad", portraits)

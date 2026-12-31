@@ -90,6 +90,56 @@ def extract_ui(data, output, max_size):
     return mapping, failures
 
 
+# Unity の Font の名前。会話の本文・話者名・称号で使う (level2 の SayDialog を確認)。
+UI_FONTS = {
+    "text": "SourceHanSerifTC-Bold",
+    "name": "DFT_S5",
+    "title": "DFXingShuStd-W5",
+}
+UI_FONT_FILES = ("globalgamemanagers.assets", "sharedassets0.assets")
+# 日本語化 MOD はゲームの文字をこのフォントへ差し替える。
+JP_MOD_FONT = "BepInEx/plugins/LOM_JP/active/LOM_JP_FontPatch/Fonts/NotoSerifJP-Medium.otf"
+
+
+def extract_fonts(game, output):
+    mapping, failures = {}, []
+
+    def save(key, name, data):
+        suffix = ".otf" if data[:4] == b"OTTO" else ".ttf"
+        relative = "assets/fonts/" + token(name) + suffix
+        path = output / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_bytes(data)
+        temporary.replace(path)
+        mapping[key] = relative
+
+    try:
+        replacement = game / JP_MOD_FONT
+        if replacement.is_file():
+            data = replacement.read_bytes()
+            for key in UI_FONTS:
+                save(key, replacement.name, data)
+            return mapping, failures
+        import UnityPy
+
+        for filename in UI_FONT_FILES:
+            environment = UnityPy.load(str(game / "Mortal_Data" / filename))
+            for obj in environment.objects:
+                if obj.type.name != "Font":
+                    continue
+                font = obj.read()
+                for key, name in UI_FONTS.items():
+                    if font.m_Name == name and font.m_FontData:
+                        save(key, name, bytes(value & 0xFF for value in font.m_FontData))
+        missing = [name for key, name in UI_FONTS.items() if key not in mapping]
+        if missing:
+            raise ValueError("ゲームのフォントが見つかりません: " + ", ".join(missing))
+    except Exception as error:
+        failures.append({"address": "dialog_fonts", "error": str(error)})
+    return mapping, failures
+
+
 def extract(game, output, max_size):
     import UnityPy
     from PIL import Image
@@ -184,6 +234,8 @@ def extract(game, output, max_size):
     mapping["ui"], ui_failures = extract_ui(data, output, max_size)
     failures.extend(ui_failures)
     succeeded += len(mapping["ui"])
+    mapping["fonts"], font_failures = extract_fonts(game, output)
+    failures.extend(font_failures)
     report = {"exported": succeeded, "failed": len(failures), "failures": failures,
               "resource_platform": bundles.name,
               "unavailable_characters": unavailable,

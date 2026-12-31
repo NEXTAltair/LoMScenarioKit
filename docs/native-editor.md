@@ -207,7 +207,7 @@ cargo run --locked --manifest-path tools/modkit/Cargo.toml -p lom-editor
 
 画像はWindowsでは`%APPDATA%/LoMScenarioKit/game-previews/`、Linux・WSLでは`~/.local/share/LoMScenarioKit/game-previews/`、macOSでは`~/Library/Application Support/LoMScenarioKit/game-previews/`へ保存します。ゲーム本体は読み取り専用で扱い、抽出画像を作品や配布物へ自動で追加しません。以前の素材フォルダーも上書きしません。
 
-会話枠は通常会話・心の声・語りに、選択肢は通常時とホバー時に適用します。中央表示は従来どおりです。古い素材庫を使っている場合は、一度抽出し直すと会話UIも反映されます。画像がない場合は従来の簡易表示を使います。
+会話枠・話者名・称号・選択肢・中央の語りは、ゲームの1920×1080の画面と同じ位置・大きさの比率で描きます。文字も抽出したゲームのフォントを使います（日本語化MODが入っていれば、MODのフォント）。画面を縮めて表示するため、文字が小さい場合はプレビュー欄の左端を広げてください。2026-12-31より前に抽出した素材庫にはフォントが無いので、もう一度抽出してください。画像がない場合は、同じ配置の簡易表示を使います。称号は中国語の原文のままです。
 
 抽出済みの場合は「ファイル → プレビュー素材フォルダーを選択…」で、`preview_map.json`と`assets/`を含むフォルダーを指定できます。
 

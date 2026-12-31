@@ -9,6 +9,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "preview_game_ui.rs"]
+mod game_ui;
+
 #[path = "flow_graph.rs"]
 mod flow_graph;
 
@@ -511,9 +514,8 @@ mod playback_regression_tests {
         let project = lom_core::scenario_addon::new_project("test");
         assert_eq!(
             preview
-                .asset(&project, "picture1", true, "normal")
-                .unwrap()
-                .1,
+                .asset_bytes(&project, "picture1", true, "normal")
+                .unwrap(),
             b"first portrait"
         );
     }
@@ -667,6 +669,35 @@ fn character_display_name(project: &Project, id: &str) -> String {
     crate::i18n::term("characters", id, name)
 }
 
+/// 名前の上に出る称号。
+fn character_title(project: &Project, id: &str) -> String {
+    if let Some(content_id) = id.strip_prefix("user:") {
+        return project
+            .assets
+            .iter()
+            .filter(|(path, _)| path.ends_with("/content.json"))
+            .filter_map(|(_, bytes)| serde_json::from_slice::<Value>(bytes).ok())
+            .find(|meta| meta["type"] == "character" && meta["id"] == content_id)
+            .and_then(|meta| meta["title"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+    }
+    if let Some(title) = lom_core::scenario_addon::text(project, &format!("CharacterTitle/{id}")) {
+        return title;
+    }
+    lom_core::validate::editor_data()["characters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|entry| entry["id"] == id)
+        .and_then(|entry| entry["title"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+enum Source<'a> {
+    Memory(&'a [u8]),
+    File(PathBuf),
+}
 struct Cached {
     texture: TextureHandle,
     bytes: usize,
@@ -721,13 +752,13 @@ impl Preview {
         self.cache.clear();
         Ok(())
     }
-    fn asset(
+    fn asset<'p>(
         &self,
-        p: &Project,
+        p: &'p Project,
         name: &str,
         character: bool,
         portrait: &str,
-    ) -> Option<(String, Vec<u8>, Value)> {
+    ) -> Option<(String, Source<'p>, Value)> {
         if name.is_empty() {
             return None;
         }
@@ -749,7 +780,7 @@ impl Preview {
                                 .join(file)
                                 .to_string_lossy()
                                 .replace('\\', "/");
-                            return p.assets.get(&path).map(|b| (path, b.clone(), meta));
+                            return p.assets.get(&path).map(|b| (path, Source::Memory(b), meta));
                         }
                     }
                 }
@@ -761,7 +792,7 @@ impl Preview {
                 let path = format!("characters/{name}/{file}");
                 p.addon_files
                     .get(&path)
-                    .map(|b| (format!("project:{path}"), b.clone(), json!({})))
+                    .map(|b| (format!("project:{path}"), Source::Memory(b), json!({})))
             };
             // Same order as the plugin: portraits/ first, avatar.png stands in for normal.
             let found = own(format!("portraits/{portrait}.png"))
@@ -772,7 +803,7 @@ impl Preview {
             }
         }
         if let Some(bytes) = p.addon_files.get(name).or_else(|| p.assets.get(name)) {
-            return Some((format!("project:{name}"), bytes.clone(), json!({})));
+            return Some((format!("project:{name}"), Source::Memory(bytes), json!({})));
         }
         let rel = if character {
             self.mapping["characters"][name]["portraits"][portrait]
@@ -803,9 +834,22 @@ impl Preview {
         }
         Some((
             canon.to_string_lossy().into(),
-            std::fs::read(&canon).ok()?,
+            Source::File(canon),
             json!({}),
         ))
+    }
+    #[cfg(test)]
+    fn asset_bytes(
+        &self,
+        p: &Project,
+        name: &str,
+        character: bool,
+        portrait: &str,
+    ) -> Option<Vec<u8>> {
+        match self.asset(p, name, character, portrait)?.1 {
+            Source::Memory(bytes) => Some(bytes.to_vec()),
+            Source::File(path) => std::fs::read(path).ok(),
+        }
     }
     #[cfg(test)]
     pub(crate) fn character_image(
@@ -814,8 +858,7 @@ impl Preview {
         name: &str,
         portrait: &str,
     ) -> Option<Vec<u8>> {
-        self.asset(p, name, true, portrait)
-            .map(|(_, bytes, _)| bytes)
+        self.asset_bytes(p, name, true, portrait)
     }
     fn texture(
         &mut self,
@@ -825,23 +868,41 @@ impl Preview {
         character: bool,
         portrait: &str,
     ) -> Option<(TextureHandle, Value)> {
-        let (key, bytes, meta) = self.asset(p, name, character, portrait)?;
-        use std::hash::{Hash, Hasher};
-        let mut hash = std::collections::hash_map::DefaultHasher::new();
-        bytes.hash(&mut hash);
-        let key = format!("{key}:{}", hash.finish());
+        let (key, source, meta) = self.asset(p, name, character, portrait)?;
+        // 毎フレーム呼ばれるので、素材庫の画像は読まずに更新時刻と大きさで見分ける。
+        let key = match &source {
+            Source::Memory(bytes) => {
+                use std::hash::{Hash, Hasher};
+                let mut hash = std::collections::hash_map::DefaultHasher::new();
+                bytes.hash(&mut hash);
+                format!("{key}:{}", hash.finish())
+            }
+            Source::File(path) => {
+                let file = std::fs::metadata(path).ok()?;
+                format!("{key}:{}:{:?}", file.len(), file.modified().ok())
+            }
+        };
         self.tick += 1;
         if let Some(c) = self.cache.get_mut(&key) {
             c.touched = self.tick;
             return Some((c.texture.clone(), meta));
         }
+        let bytes = match source {
+            Source::Memory(bytes) => std::borrow::Cow::Borrowed(bytes),
+            Source::File(path) => std::borrow::Cow::Owned(std::fs::read(path).ok()?),
+        };
         if bytes.len() > 32 * 1024 * 1024 {
             return None;
         }
         let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
             .with_guessed_format()
             .ok()?;
-        let image = reader.decode().ok()?.thumbnail(1600, 1600).into_rgba8();
+        let mut image = reader.decode().ok()?;
+        // 縮小は展開より重いので、ゲームの画面より大きい画像だけにする。
+        if image.width() > 2048 || image.height() > 2048 {
+            image = image.thumbnail(2048, 2048);
+        }
+        let image = image.into_rgba8();
         let size = [image.width() as usize, image.height() as usize];
         let cost = size[0] * size[1] * 4;
         while !self.cache.is_empty()
@@ -897,6 +958,7 @@ impl Preview {
         elapsed: Option<f64>,
     ) -> Option<Action> {
         let ctx = ui.ctx().clone();
+        game_ui::load_fonts(&ctx, &self.library, &self.mapping);
         let node = &story["nodes"][index];
         let target = text(node, "id");
         let state = match elapsed {
@@ -1033,111 +1095,31 @@ impl Preview {
         if state["custom_cg"].is_object() {
             self.overlay(&ctx, &painter, p, &state["custom_cg"], rect);
         }
+        let stage = game_ui::Stage {
+            painter: &painter,
+            screen: rect,
+        };
         if let Some(dialog) = state["dialog"].as_object() {
-            let txt = dialog.get("text").and_then(Value::as_str).unwrap_or("");
-            let mode = dialog
-                .get("mode")
-                .and_then(Value::as_str)
-                .unwrap_or("character");
+            let field = |key: &str| dialog.get(key).and_then(Value::as_str);
+            let mode = field("mode").unwrap_or("character");
+            let character = field("character").unwrap_or("");
             let frame = (mode != "center")
                 .then(|| self.ui_texture(&ctx, p, "dialog_frame"))
                 .flatten();
-            if let Some(frame) = frame {
-                // The game's 1920x1080 canvas uses a 1536x252 bottom frame.
-                // These text regions are relative to that frame's RectTransforms.
-                let dr = relative(rect, 0.10, 1.0 - 252.0 / 1080.0, 0.80, 252.0 / 1080.0);
-                painter.image(
-                    frame.id(),
-                    dr,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-                if mode == "character" || mode == "think" {
-                    let name_rect = relative(
-                        dr,
-                        11.6 / 1536.0,
-                        28.3 / 252.0,
-                        350.0 / 1536.0,
-                        97.2 / 252.0,
-                    );
-                    paint_text(
-                        &painter.with_clip_rect(name_rect),
-                        name_rect,
-                        &character_display_name(
-                            p,
-                            dialog
-                                .get("character")
-                                .and_then(Value::as_str)
-                                .unwrap_or(""),
-                        ),
-                        (rect.width() / 40.0).clamp(12.0, 20.0),
-                        Color32::from_rgb(221, 168, 110),
-                    );
-                }
-                let body = relative(
-                    dr,
-                    400.0 / 1536.0,
-                    46.0 / 252.0,
-                    1050.0 / 1536.0,
-                    200.0 / 252.0,
-                );
-                let galley = painter.layout(
-                    txt.to_owned(),
-                    FontId::proportional((rect.width() / 38.0).clamp(12.0, 19.0)),
-                    Color32::from_rgb(246, 241, 221),
-                    body.width(),
-                );
-                painter
-                    .with_clip_rect(body)
-                    .galley(body.min, galley, Color32::WHITE);
-                if next_index(story, index).is_some() {
-                    if let Some(next) = self.ui_texture(&ctx, p, "dialog_next") {
-                        fit_image(&painter, &next, relative(dr, 0.96, 0.72, 0.025, 0.20));
-                    }
-                }
-            } else {
-                let dr = if mode == "center" {
-                    rect.shrink2(Vec2::new(rect.width() * 0.08, rect.height() * 0.25))
-                } else {
-                    Rect::from_min_max(
-                        Pos2::new(rect.left() + 12.0, rect.bottom() - rect.height() * 0.28),
-                        Pos2::new(rect.right() - 12.0, rect.bottom() - 9.0),
-                    )
-                };
-                painter.rect_filled(dr, 5.0, Color32::from_black_alpha(195));
-                let character = dialog
-                    .get("character")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                if mode == "character" || mode == "think" {
-                    painter.text(
-                        dr.left_top() + Vec2::new(12.0, 9.0),
-                        egui::Align2::LEFT_TOP,
-                        character_display_name(p, character),
-                        FontId::proportional(13.0),
-                        Color32::from_rgb(221, 168, 110),
-                    );
-                }
-                let galley = painter.layout(
-                    txt.to_owned(),
-                    FontId::proportional((rect.width() / 38.0).clamp(12.0, 19.0)),
-                    Color32::from_rgb(246, 241, 221),
-                    dr.width() - 24.0,
-                );
-                painter.galley(
-                    dr.left_top()
-                        + Vec2::new(
-                            12.0,
-                            if mode == "character" || mode == "think" {
-                                30.0
-                            } else {
-                                12.0
-                            },
-                        ),
-                    galley,
-                    Color32::WHITE,
-                );
-            }
+            let next = (mode != "center" && next_index(story, index).is_some())
+                .then(|| self.ui_texture(&ctx, p, "dialog_next"))
+                .flatten();
+            game_ui::dialog(
+                &stage,
+                &game_ui::Dialog {
+                    mode,
+                    text: field("text").unwrap_or(""),
+                    name: &character_display_name(p, character),
+                    title: &character_title(p, character),
+                },
+                frame.as_ref(),
+                next.as_ref(),
+            );
         }
         if let Some(card) = card_data(p, node) {
             if card.kind == "ending" {
@@ -1273,12 +1255,15 @@ impl Preview {
         if let Some(options) = state["choice"].as_array().filter(|_| covered == 0.0) {
             let normal = self.ui_texture(&ctx, p, "choice_normal");
             let hover = self.ui_texture(&ctx, p, "choice_hover");
+            game_ui::choice_backdrop(&stage, &tr("你的抉择……"));
+            // ゲームは 875x87 のボタンを 5 の間隔で (935.9, 471) を中心に積む。
+            let scale = stage.scale();
+            let spacing = (5.0 * scale).max(4.0);
+            let total = options.len() as f32 * (87.0 * scale + spacing) - spacing;
+            let top = (stage.pos(0.0, 471.0).y - total / 2.0).max(stage.pos(0.0, 170.0).y);
             let choices_rect = Rect::from_min_max(
-                Pos2::new(
-                    rect.left() + rect.width() * 0.25,
-                    rect.top() + rect.height() * 0.30,
-                ),
-                Pos2::new(rect.left() + rect.width() * 0.75, rect.bottom() - 8.0),
+                Pos2::new(stage.pos(935.9 - 437.5, 0.0).x, top),
+                Pos2::new(stage.pos(935.9 + 437.5, 0.0).x, stage.pos(0.0, 1072.0).y),
             );
             // The scene already reserves its space. Use a child UI so wrapped
             // labels grow vertically without moving the editor's outer layout.
@@ -1289,56 +1274,66 @@ impl Preview {
                     .layout(egui::Layout::top_down(egui::Align::Min)),
             );
             choices_ui.set_clip_rect(choices_rect.intersect(ui.clip_rect()));
-            choices_ui.spacing_mut().item_spacing.y = 5.0;
+            choices_ui.spacing_mut().item_spacing.y = spacing;
+            choices_ui.spacing_mut().interact_size.y = 0.0;
             egui::ScrollArea::vertical()
                 .id_salt("choice-scroll")
                 .max_height(choices_rect.height())
                 .auto_shrink([false, true])
                 .show(&mut choices_ui, |ui| {
                     for item in options {
-                        let width = ui.available_width();
-                        let response = if let Some(normal) = &normal {
-                            let galley = ui.painter().layout(
-                                text(item, "text").to_owned(),
-                                FontId::proportional(13.0),
-                                Color32::from_rgb(45, 33, 22),
-                                (width - 32.0).max(1.0),
-                            );
-                            // Keep text inside the image's central panel, away
-                            // from its transparent top/bottom border.
-                            let height = ((galley.size().y + 6.0) / 0.75).max(30.0);
-                            let (button, response) = ui.allocate_exact_size(
-                                Vec2::new(width, height),
-                                egui::Sense::click(),
-                            );
-                            response.widget_info(|| {
-                                egui::WidgetInfo::labeled(
-                                    egui::WidgetType::Button,
-                                    ui.is_enabled(),
-                                    text(item, "text"),
-                                )
-                            });
-                            let texture = if response.hovered() || response.has_focus() {
-                                hover.as_ref().unwrap_or(normal)
-                            } else {
-                                normal
-                            };
-                            ui.painter()
-                                .image(texture.id(), button, uv(), Color32::WHITE);
-                            let text_rect = button.shrink2(Vec2::new(16.0, height * 0.125));
-                            ui.painter().with_clip_rect(text_rect).galley(
-                                text_rect.center() - galley.size() / 2.0,
-                                galley,
-                                Color32::WHITE,
-                            );
-                            response
-                        } else {
-                            ui.add(
-                                egui::Button::new(text(item, "text"))
-                                    .wrap()
-                                    .min_size(Vec2::new(width, 30.0)),
+                        let width = choices_rect.width();
+                        let label = text(item, "text");
+                        let galley = stage.galley(
+                            label,
+                            game_ui::Face::Text,
+                            22.0,
+                            1.0,
+                            773.8,
+                            egui::Align::LEFT,
+                            Color32::from_rgb(27, 26, 24),
+                        );
+                        // 上下の透明な縁を避け、長い文はボタンを縦に伸ばす。
+                        let height = (87.0 * scale).max(galley.size().y / 0.634);
+                        let (button, response) =
+                            ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::click());
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                ui.is_enabled(),
+                                label,
                             )
-                        };
+                        });
+                        let active = response.hovered() || response.has_focus();
+                        match if active {
+                            hover.as_ref().or(normal.as_ref())
+                        } else {
+                            normal.as_ref()
+                        } {
+                            Some(texture) => {
+                                ui.painter()
+                                    .image(texture.id(), button, uv(), Color32::WHITE);
+                            }
+                            None => {
+                                ui.painter().rect_filled(
+                                    button,
+                                    4.0,
+                                    if active {
+                                        Color32::from_rgb(229, 215, 196)
+                                    } else {
+                                        Color32::from_rgb(198, 188, 170)
+                                    },
+                                );
+                            }
+                        }
+                        ui.painter().galley(
+                            Pos2::new(
+                                button.left() + 64.2 * scale,
+                                button.center().y - galley.size().y / 2.0,
+                            ),
+                            galley,
+                            Color32::WHITE,
+                        );
                         if response.clicked() {
                             choice = Some(text(item, "goto").to_owned());
                         }
@@ -1978,7 +1973,7 @@ mod content_tests {
             {"id":"a","type":"end"},{"id":"b","type":"end"}
         ]});
         assert_eq!(
-            click_with_preview(&mut preview, &story, Pos2::new(400.0, 175.0)),
+            click_with_preview(&mut preview, &story, Pos2::new(400.0, 200.0)),
             vec![Action::Choose("a".into())]
         );
         assert!(click_with_preview(&mut preview, &story, Pos2::new(400.0, 450.0)).is_empty());
@@ -1988,7 +1983,7 @@ mod content_tests {
             .unwrap()
             .remove("choice_hover");
         assert_eq!(
-            click_with_preview(&mut preview, &story, Pos2::new(400.0, 210.0)),
+            click_with_preview(&mut preview, &story, Pos2::new(400.0, 240.0)),
             vec![Action::Choose("b".into())]
         );
     }
@@ -2036,7 +2031,7 @@ mod content_tests {
     #[test]
     fn wrapped_game_choice_labels_fit_their_buttons_and_keep_following_choices_clickable() {
         let label =
-            "Take the quiet path through the forest and return after speaking to the guard.";
+            "Take the quiet path through the forest and return after speaking to the guard at the old gate.";
         let story = json!({"start":"choice","nodes":[
             {"id":"choice","type":"choice","options":[
                 {"text":label,"goto":"a"},{"text":"Second route","goto":"b"}]},
@@ -2201,11 +2196,11 @@ mod content_tests {
         ]});
         assert!(click_preview(&story, Pos2::new(400.0, 450.0)).is_empty());
         assert_eq!(
-            click_preview(&story, Pos2::new(400.0, 175.0)),
+            click_preview(&story, Pos2::new(400.0, 200.0)),
             vec![Action::Choose("a".into())]
         );
         assert_eq!(
-            click_preview(&story, Pos2::new(400.0, 210.0)),
+            click_preview(&story, Pos2::new(400.0, 240.0)),
             vec![Action::Choose("b".into())]
         );
         for kind in ["end", "death", "goto_scene", "flag_check", "branch"] {
@@ -2326,23 +2321,20 @@ mod content_tests {
         let preview = Preview::new(Path::new("/not-a-repository"));
         assert_eq!(
             preview
-                .asset(&project, "user:showcase.courier_station", false, "")
-                .unwrap()
-                .1,
+                .asset_bytes(&project, "user:showcase.courier_station", false, "")
+                .unwrap(),
             vec![1, 2, 3]
         );
         assert_eq!(
             preview
-                .asset(&project, "user:showcase.lin_deng", true, "happy")
-                .unwrap()
-                .1,
+                .asset_bytes(&project, "user:showcase.lin_deng", true, "happy")
+                .unwrap(),
             vec![6, 7]
         );
         assert_eq!(
             preview
-                .asset(&project, "user:showcase.lin_deng", true, "missing")
-                .unwrap()
-                .1,
+                .asset_bytes(&project, "user:showcase.lin_deng", true, "missing")
+                .unwrap(),
             vec![4, 5]
         );
         assert!(preview.mapping["characters"].is_object());
