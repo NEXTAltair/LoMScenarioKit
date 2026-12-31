@@ -20,6 +20,9 @@ pub struct Project {
     pub paths: BTreeMap<String, PathBuf>,
     pub source: Option<PathBuf>,
     pub assets: BTreeMap<String, Vec<u8>>,
+    /// Files under assets/ that were left on disk without loading them
+    /// (Addon authoring projects only). Saving never overwrites them.
+    pub skipped_assets: BTreeSet<String>,
     pub story_subdir: bool,
     pub has_manifest: bool,
 }
@@ -61,6 +64,7 @@ impl Project {
             paths: BTreeMap::new(),
             source: None,
             assets: BTreeMap::new(),
+            skipped_assets: BTreeSet::new(),
             story_subdir: true,
             has_manifest: true,
         }
@@ -122,7 +126,11 @@ impl Project {
                 project
                     .insert_story(migrated.document, PathBuf::from(file.file_name().unwrap()))?;
             }
-            collect_assets(&path, &path.join("assets"), &mut project.assets)?;
+            if crate::scenario_addon::enabled(&project) {
+                project.collect_referenced_assets(&path)?;
+            } else {
+                collect_assets(&path, &path.join("assets"), &mut project.assets)?;
+            }
         } else if path.extension().and_then(|s| s.to_str()) == Some("lommod") {
             let entries = package::read_package(&path)?;
             project.manifest = serde_json::from_slice(&entries["manifest.json"])?;
@@ -179,6 +187,31 @@ impl Project {
             )?;
         }
         Ok(project)
+    }
+    /// Addon output cannot contain assets/, so design material there is neither
+    /// read nor counted against the limits. Host content that the project refers
+    /// to is still loaded, so that exporting reports it instead of dropping it.
+    fn collect_referenced_assets(&mut self, root: &Path) -> Result<()> {
+        let mut ids = BTreeSet::new();
+        let mut files = BTreeSet::new();
+        let documents = [Some(&self.manifest), self.scenario.as_ref()];
+        for value in documents.into_iter().flatten().chain(self.stories.values()) {
+            asset_references(value, &mut ids, &mut files);
+        }
+        let mut names = Vec::new();
+        list_files(root, &root.join("assets"), &mut names)?;
+        for name in names {
+            // assets/user/<kind>/<id>/...
+            let parts: Vec<_> = name.split('/').collect();
+            let used = files.contains(&name)
+                || (parts.len() > 4 && parts[1] == "user" && ids.contains(parts[3]));
+            if used {
+                load_asset(root, &root.join(&name), &mut self.assets)?;
+            } else {
+                self.skipped_assets.insert(name);
+            }
+        }
+        Ok(())
     }
     fn insert_story(&mut self, story: Value, filename: PathBuf) -> Result<()> {
         let id = story["id"].as_str().context("剧情缺少 id")?.to_string();
@@ -327,6 +360,15 @@ impl Project {
             ensure!(name.starts_with("assets/"), "项目资源路径必须在 assets/ 下");
             let dest = target.join(name);
             ensure!(!dest.exists() || same_source, "目标资源已存在: {name}");
+            // Case-insensitive file systems would replace the other spelling too.
+            ensure!(
+                !dest.exists()
+                    || !self
+                        .skipped_assets
+                        .iter()
+                        .any(|skipped| skipped.to_lowercase() == name.to_lowercase()),
+                "読み込んでいない assets/ のファイルは上書きできません: {name}"
+            );
             writes.push((dest, bytes.clone()));
         }
         write_confined_files(&target, &writes)?;
@@ -461,24 +503,69 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) 
         if path.is_dir() {
             collect_assets(root, &path, out)?;
         } else if path.is_file() {
-            let path = package::resolve_confined_file(root, &path)?;
-            let rel = path
-                .strip_prefix(root)?
-                .to_str()
-                .context("资源名不是 UTF-8")?
-                .replace('\\', "/");
-            ensure!(
-                fs::metadata(&path)?.len() <= package::MAX_ENTRY_BYTES,
-                "资源超过 32 MiB: {rel}"
-            );
-            out.insert(rel, fs::read(path)?);
-            ensure!(
-                out.values().map(Vec::len).sum::<usize>() <= 128 * 1024 * 1024,
-                "项目资源超过 128 MiB"
-            );
+            load_asset(root, &path, out)?;
         }
     }
     Ok(())
+}
+fn load_asset(root: &Path, path: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
+    let path = package::resolve_confined_file(root, path)?;
+    let rel = path
+        .strip_prefix(root)?
+        .to_str()
+        .context("资源名不是 UTF-8")?
+        .replace('\\', "/");
+    ensure!(
+        fs::metadata(&path)?.len() <= package::MAX_ENTRY_BYTES,
+        "资源超过 32 MiB: {rel}"
+    );
+    out.insert(rel, fs::read(path)?);
+    ensure!(
+        out.values().map(Vec::len).sum::<usize>() <= 128 * 1024 * 1024,
+        "项目资源超过 128 MiB"
+    );
+    Ok(())
+}
+/// Names below `dir` relative to `root`. Symlinks are never followed.
+fn list_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
+    if !dir.is_dir() || dir.is_symlink() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let path = entry.path();
+        if kind.is_dir() {
+            list_files(root, &path, out)?;
+        } else if kind.is_file() {
+            if let Some(name) = path.strip_prefix(root)?.to_str() {
+                out.push(name.replace('\\', "/"));
+            }
+        }
+    }
+    Ok(())
+}
+fn asset_references(value: &Value, ids: &mut BTreeSet<String>, files: &mut BTreeSet<String>) {
+    match value {
+        Value::String(text) => {
+            if let Some(id) = text.strip_prefix("user:") {
+                ids.insert(id.to_owned());
+            } else if text.starts_with("assets/") {
+                files.insert(text.clone());
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                asset_references(item, ids, files);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                asset_references(item, ids, files);
+            }
+        }
+        _ => {}
+    }
 }
 #[cfg(test)]
 mod tests {
