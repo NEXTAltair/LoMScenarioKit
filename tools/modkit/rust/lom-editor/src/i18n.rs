@@ -10,7 +10,26 @@ use std::{
         OnceLock,
     },
 };
+#[cfg(not(test))]
 static LOCALE: AtomicUsize = AtomicUsize::new(0);
+/// テストは並列に走るので、言語をスレッドごとに持つ。
+#[cfg(test)]
+static LOCALE: PerThreadLocale = PerThreadLocale;
+#[cfg(test)]
+struct PerThreadLocale;
+#[cfg(test)]
+impl PerThreadLocale {
+    fn current() -> &'static std::thread::LocalKey<std::cell::Cell<usize>> {
+        thread_local!(static VALUE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+        &VALUE
+    }
+    fn load(&self, _: Ordering) -> usize {
+        Self::current().get()
+    }
+    fn store(&self, value: usize, _: Ordering) {
+        Self::current().set(value)
+    }
+}
 pub const LOCALES: [&str; 5] = ["chs", "cht", "ja", "ko", "en"];
 pub const NAMES: [&str; 5] = ["简体中文", "繁體中文", "日本語", "한국어", "English"];
 pub fn locale() -> &'static str {
