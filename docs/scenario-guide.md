@@ -99,7 +99,7 @@ scenario/
 | `story` | 当たったときに流す `story/<名前>.lua` |
 | `rate` | 基本の重み。本編の候補は 40〜100 程度 |
 | `once` | 既定 true。一度起きたら候補から外れる (フラグ `lsa_done_<id>` を自動で作って管理) |
-| `when` | 登場条件。`logic` は `AND` か `OR`、`items` は `{ "left": 値, "op": 比較, "right": 値 }` の並び。省略すると無条件 |
+| `when` | 登場条件。`logic` は `AND` か `OR`、`items` は `{ "left": 値, "op": 比較, "right": 値 }` の並び。省略すると無条件。`{ }` 以外の形 (文字列など) で書くと、警告を出してそのイベントを読まない。`visits`・`patches`・`missions`・`battle_skills`・`developments` の `from` の `when` も同じ (`from` は書き間違えた要素だけ) |
 | `boosts` | `{ "when": 条件, "rate": 加算 }` の並び。条件を満たすと重みを足す (負の値で減らす) |
 
 比較 `op`: `=` `!=` `<` `<=` `>` `>=`

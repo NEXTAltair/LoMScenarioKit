@@ -212,7 +212,6 @@ namespace LoMScenarioAddon.Shared
                     At = GetString(obj, "at"),
                     Code = GetString(obj, "code"),
                     Story = GetString(obj, "story"),
-                    When = GetObject(obj, "when"),
                     Once = GetBool(obj, "once", false),
                     Lines = GetInt(obj, "lines", 1),
                     Nth = obj.ContainsKey("nth") ? GetInt(obj, "nth", 0) : (int?)null,
@@ -233,6 +232,8 @@ namespace LoMScenarioAddon.Shared
                     warnings.Add($"patch '{id}': 'nth' and 'lines' must be 1 or more ('lines' is for replace only), skipped");
                     continue;
                 }
+                if (!TryGetWhen(obj, $"patch '{id}'", warnings, out patch.When))
+                    continue;
                 Patches.Add(patch);
             }
 
@@ -320,13 +321,14 @@ namespace LoMScenarioAddon.Shared
                 {
                     Id = id,
                     Story = GetString(obj, "story"),
-                    When = GetObject(obj, "when"),
                 };
                 if (string.IsNullOrEmpty(mission.Story) || !TryGetDate(obj, "from", out mission.From) || !TryGetDate(obj, "to", out mission.To))
                 {
                     warnings.Add($"mission '{id}' needs 'story'; 'from' and 'to' must be [year, month(1-12), stage(1-3)], skipped");
                     continue;
                 }
+                if (!TryGetWhen(obj, $"mission '{id}'", warnings, out mission.When))
+                    continue;
                 Missions.Add(mission);
             }
 
@@ -421,6 +423,18 @@ namespace LoMScenarioAddon.Shared
         private static Dictionary<string, object> GetObject(Dictionary<string, object> obj, string key)
         {
             return obj.TryGetValue(key, out var v) ? v as Dictionary<string, object> : null;
+        }
+
+        /// <summary>
+        /// when を読む。null は「条件なし」として働くので、書いてあるのにオブジェクトでなければ警告して false を返す (呼び出し側はその項目を飛ばす)。
+        /// </summary>
+        private static bool TryGetWhen(Dictionary<string, object> obj, string where, List<string> warnings, out Dictionary<string, object> when)
+        {
+            when = GetObject(obj, "when");
+            if (when != null || !obj.ContainsKey("when"))
+                return true;
+            warnings.Add($"{where}: 'when' must be an object, skipped");
+            return false;
         }
 
         private static bool GetBool(Dictionary<string, object> obj, string key, bool fallback)

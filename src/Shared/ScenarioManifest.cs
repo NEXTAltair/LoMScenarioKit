@@ -303,7 +303,6 @@ namespace LoMScenarioAddon.Shared
                     Position = GetString(obj, "position"),
                     Story = GetString(obj, "story"),
                     Rate = GetInt(obj, "rate", 50),
-                    When = obj.TryGetValue("when", out var when) ? when as Dictionary<string, object> : null,
                 };
                 if (obj.TryGetValue("once", out var once) && once is bool onceb)
                     ev.Once = onceb;
@@ -312,6 +311,8 @@ namespace LoMScenarioAddon.Shared
                     warnings.Add($"event '{id}' needs both 'position' and 'story', skipped");
                     continue;
                 }
+                if (!TryGetWhen(obj, $"event '{id}'", warnings, out ev.When))
+                    continue;
                 foreach (var b in GetList(obj, "boosts"))
                 {
                     if (b is Dictionary<string, object> bobj && bobj.TryGetValue("when", out var bw) && bw is Dictionary<string, object> bwhen)
@@ -336,7 +337,6 @@ namespace LoMScenarioAddon.Shared
                     Id = id,
                     Position = GetString(obj, "position"),
                     Story = GetString(obj, "story"),
-                    When = obj.TryGetValue("when", out var when) ? when as Dictionary<string, object> : null,
                 };
                 if (obj.TryGetValue("once", out var once) && once is bool onceb)
                     visit.Once = onceb;
@@ -345,6 +345,8 @@ namespace LoMScenarioAddon.Shared
                     warnings.Add($"visit '{id}' needs both 'position' and 'story', skipped");
                     continue;
                 }
+                if (!TryGetWhen(obj, $"visit '{id}'", warnings, out visit.When))
+                    continue;
                 manifest.Visits.Add(visit);
             }
             manifest.LoadStoryDefs(root, eventIds, warnings);
