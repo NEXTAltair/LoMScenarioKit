@@ -8,6 +8,8 @@ pub struct Catalog {
     pub schema: Value,
     pub data: Value,
     addon_characters: Vec<Value>,
+    /// The open project is exported for LoMScenarioAddon.
+    addon_target: bool,
 }
 
 pub struct NodeFormResponse {
@@ -115,10 +117,12 @@ impl Catalog {
             data: serde_json::from_str(include_str!("../../../data/editor_data.json"))
                 .expect("embedded editor data"),
             addon_characters: Vec::new(),
+            addon_target: false,
         }
     }
     /// Characters that an Addon project adds with its own `characters/<ID>/`.
     pub fn set_addon_characters(&mut self, project: &lom_core::project::Project) {
+        self.addon_target = lom_core::scenario_addon::enabled(project);
         let mut portraits = std::collections::BTreeMap::<&str, Vec<String>>::new();
         for path in project.addon_files.keys() {
             let parts: Vec<_> = path.split('/').collect();
@@ -306,6 +310,11 @@ impl Catalog {
                     a.iter()
                         .filter_map(|v| {
                             Some((v[0].as_str()?.to_owned(), v[1].as_str()?.to_owned()))
+                        })
+                        .filter(|(id, _)| {
+                            !(self.addon_target
+                                && set == "cg_kind"
+                                && ["map", "family", "title"].contains(&id.as_str()))
                         })
                         .collect()
                 })
@@ -1814,6 +1823,22 @@ pub fn value_editor(ui: &mut Ui, label: &str, value: &mut Value, depth: usize) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_addon_project_offers_only_the_pictures_it_can_export() {
+        let mut catalog = Catalog::new();
+        let kinds = |catalog: &Catalog| {
+            catalog
+                .raw_options("enum:cg_kind", &json!({}), &[], &[])
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>()
+        };
+        catalog.set_addon_characters(&lom_core::scenario_addon::new_project("挿絵"));
+        assert_eq!(kinds(&catalog), ["picture", "item", "big"]);
+        catalog.set_addon_characters(&lom_core::project::Project::new());
+        assert_eq!(kinds(&catalog).len(), 6);
+    }
+
     #[test]
     fn switching_projects_drops_the_previous_addon_characters() {
         let mut first = lom_core::project::Project::new();

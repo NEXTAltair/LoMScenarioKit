@@ -23,7 +23,7 @@ pub struct Project {
     /// Files under assets/ that were left on disk without loading them
     /// (Addon authoring projects only). Saving never overwrites them.
     pub skipped_assets: BTreeSet<String>,
-    /// `characters/**.png` and `text.<lang>.csv` of an Addon authoring project,
+    /// `characters/**.png`, `pictures/**.png` and `text.<lang>.csv` of an Addon authoring project,
     /// laid out as in the exported scenario folder.
     pub addon_files: BTreeMap<String, Vec<u8>>,
     pub story_subdir: bool,
@@ -220,7 +220,9 @@ impl Project {
     }
     fn collect_addon_files(&mut self, root: &Path) -> Result<()> {
         let png = |path: &Path| path.extension().is_some_and(|e| e == "png");
-        collect_assets(root, &root.join("characters"), &mut self.addon_files, &png)?;
+        for dir in crate::scenario_addon::PICTURE_DIRS {
+            collect_assets(root, &root.join(dir), &mut self.addon_files, &png)?;
+        }
         for entry in fs::read_dir(root)? {
             let path = entry?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -270,7 +272,7 @@ impl Project {
                 || !target
                     .extension()
                     .is_some_and(|e| e == "json" || e == "lommod"),
-            "characters/ と text.<言語>.csv を持つプロジェクトはフォルダへ保存してください"
+            "characters/・pictures/ と text.<言語>.csv を持つプロジェクトはフォルダへ保存してください"
         );
         if target.extension().and_then(|s| s.to_str()) == Some("lommod") {
             self.export(target)?;

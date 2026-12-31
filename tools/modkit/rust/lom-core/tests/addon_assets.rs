@@ -176,3 +176,104 @@ fn character_files_outside_the_layout_or_over_the_limit_are_refused() {
     let error = Project::open(&root).unwrap_err().to_string();
     assert!(error.contains("32 MiB"), "{error}");
 }
+
+fn cg_story(nodes: serde_json::Value) -> serde_json::Value {
+    let mut nodes = nodes.as_array().unwrap().clone();
+    nodes.push(json!({"id":"end","type":"end"}));
+    for (index, node) in nodes.iter_mut().enumerate() {
+        if node.get("id").is_none() {
+            node["id"] = json!(format!("n{index}"));
+        }
+    }
+    json!({"id":"main","title":"挿絵","schema":2,"start":nodes[0]["id"],"nodes":nodes})
+}
+
+#[test]
+fn pictures_are_shown_and_hidden_with_the_official_calls() {
+    let lua = scenario_addon::compile_story(&cg_story(json!([
+        {"type":"cg","action":"show","kind":"picture","key":"own_picture"},
+        {"type":"cg","action":"hide","kind":"picture"},
+        {"type":"cg","action":"show","kind":"item","key":"moneybag_001"},
+        {"type":"cg","action":"hide","kind":"item"},
+        {"type":"cg","action":"show","kind":"big","key":"own_big","color":1},
+        {"type":"cg","action":"hide","kind":"big"},
+        {"type":"cg","action":"show","kind":"big","key":"own_big"},
+    ])))
+    .unwrap();
+    for call in [
+        "runwait(mainui.ShowPicture(\"own_picture\"))",
+        "runwait(mainui.HidePicture())",
+        "runwait(mainui.ShowItemPicture(\"moneybag_001\"))",
+        "runwait(mainui.HideItemPicture())",
+        "runwait(mainui.ShowBigPicture(\"own_big\", 1))",
+        "runwait(mainui.HideBigPicture())",
+        "runwait(mainui.ShowBigPicture(\"own_big\", 0))",
+    ] {
+        assert!(lua.contains(call), "{call}\n{lua}");
+    }
+}
+
+#[test]
+fn unpaired_hides_and_unsupported_pictures_are_refused() {
+    let refused = |nodes: serde_json::Value| {
+        format!(
+            "{:#}",
+            scenario_addon::compile_story(&cg_story(nodes)).unwrap_err()
+        )
+    };
+    for kind in ["picture", "item", "big"] {
+        refused(json!([{"type":"cg","action":"hide","kind":kind}]));
+    }
+    // A show of another kind does not pair with the hide.
+    refused(json!([
+        {"type":"cg","action":"show","kind":"item","key":"tea_101"},
+        {"type":"cg","action":"hide","kind":"picture"},
+    ]));
+    for kind in ["map", "family", "title"] {
+        let error = refused(json!([
+            {"type":"cg","action":"show","kind":kind,"key":"a","key2":"b","n1":1,"n2":1},
+        ]));
+        assert!(error.contains("LoMScenarioAddon"), "{error}");
+    }
+    for key in ["", "user:my.picture"] {
+        refused(json!([{"type":"cg","action":"show","kind":"picture","key":key}]));
+    }
+}
+
+#[test]
+fn pictures_round_trip_and_reach_the_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("project");
+    let mut project = scenario_addon::new_project("挿絵");
+    project
+        .addon_files
+        .insert("pictures/own.png".into(), b"picture".to_vec());
+    project.save_to(&root).unwrap();
+    let opened = Project::open(&root).unwrap();
+    assert_eq!(opened.addon_files, project.addon_files);
+
+    let mut copy = opened.clone();
+    let other = directory.path().join("copy");
+    copy.source = None;
+    copy.save_to(&other).unwrap();
+    assert_eq!(
+        Project::open(&other).unwrap().addon_files,
+        project.addon_files
+    );
+    let exported = directory.path().join("exported");
+    scenario_addon::export(&opened, &exported).unwrap();
+    assert_eq!(
+        fs::read(exported.join("pictures/own.png")).unwrap(),
+        b"picture"
+    );
+
+    let before = workspace_store::revision(&opened).unwrap();
+    fs::write(root.join("pictures/own.png"), b"redrawn").unwrap();
+    let after = workspace_store::revision(&Project::open(&root).unwrap()).unwrap();
+    assert_ne!(before, after);
+    assert!(opened.export(&directory.path().join("a.lommod")).is_err());
+
+    large(&root.join("pictures/own.png"), 33 * MIB);
+    let error = Project::open(&root).unwrap_err().to_string();
+    assert!(error.contains("32 MiB"), "{error}");
+}
