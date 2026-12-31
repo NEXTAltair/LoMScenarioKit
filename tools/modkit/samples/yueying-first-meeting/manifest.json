@@ -1,0 +1,123 @@
+{
+  "_editor": {
+    "scenario_addon": {
+      "characters": [
+        {
+          "affinity": {
+            "default": 0
+          },
+          "id": "ac_yueying",
+          "inherit": true,
+          "social_panel": true
+        }
+      ],
+      "conditions": {
+        "ac_cond_literacy": {
+          "items": [
+            {
+              "left": {
+                "stat": "literacy"
+              },
+              "op": ">=",
+              "right": 35
+            }
+          ],
+          "logic": "AND"
+        },
+        "ac_cond_reflex": {
+          "items": [
+            {
+              "left": {
+                "stat": "dexterity"
+              },
+              "op": ">=",
+              "right": {
+                "random": [
+                  10,
+                  40
+                ]
+              }
+            }
+          ],
+          "logic": "AND"
+        }
+      },
+      "default_language": "ja",
+      "events": [
+        {
+          "id": "ac_ev_c_soc_01",
+          "once": true,
+          "position": "Door_Free_001",
+          "rate": 1000,
+          "story": "ac_c_soc_01",
+          "when": {
+            "items": [
+              {
+                "left": {
+                  "time": "now"
+                },
+                "op": ">=",
+                "right": {
+                  "time": [
+                    1,
+                    4,
+                    1
+                  ]
+                }
+              },
+              {
+                "left": {
+                  "time": "now"
+                },
+                "op": "<=",
+                "right": {
+                  "time": [
+                    1,
+                    6,
+                    3
+                  ]
+                }
+              },
+              {
+                "left": {
+                  "flag": "ac_f_c_soc_01"
+                },
+                "op": "=",
+                "right": 0
+              }
+            ],
+            "logic": "AND"
+          }
+        }
+      ],
+      "flags": [
+        {
+          "default": 0,
+          "id": "ac_f_c_soc_01"
+        },
+        {
+          "default": 0,
+          "id": "ac_f_c_soc_01_poem"
+        },
+        {
+          "default": 0,
+          "id": "ac_f_yy_phase"
+        }
+      ],
+      "id": "ac_yueying",
+      "title": "霍月英との出会い（サンプル）",
+      "version": "0.1.0"
+    }
+  },
+  "author": "NEXTAltair",
+  "content_schema": 1,
+  "description": "旅芸人の剣舞娘・霍月英と出会う1年目の章。追加キャラの7つの表情、選択肢、条件分岐、BGMと効果音を試すサンプル。",
+  "entry": "ac_c_soc_01",
+  "format": 3,
+  "id": "ac_yueying",
+  "name": "霍月英との出会い（サンプル）",
+  "package_format": 3,
+  "story_schema": 2,
+  "target": "LoMScenarioAddon",
+  "version": "0.1.0"
+}

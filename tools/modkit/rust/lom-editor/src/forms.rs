@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 pub struct Catalog {
     pub schema: Value,
     pub data: Value,
+    addon_characters: Vec<Value>,
 }
 
 pub struct NodeFormResponse {
@@ -113,6 +114,41 @@ impl Catalog {
                 .expect("embedded authoring schema"),
             data: serde_json::from_str(include_str!("../../../data/editor_data.json"))
                 .expect("embedded editor data"),
+            addon_characters: Vec::new(),
+        }
+    }
+    /// Characters that an Addon project adds with its own `characters/<ID>/`.
+    pub fn set_addon_characters(&mut self, project: &lom_core::project::Project) {
+        let mut portraits = std::collections::BTreeMap::<&str, Vec<String>>::new();
+        for path in project.addon_files.keys() {
+            let parts: Vec<_> = path.split('/').collect();
+            match parts[..] {
+                ["characters", id, "avatar.png"] => {
+                    portraits.entry(id).or_default().insert(0, "normal".into())
+                }
+                ["characters", id, "portraits", file] => {
+                    let name = file.trim_end_matches(".png");
+                    if name != "normal" {
+                        portraits.entry(id).or_default().push(name.into());
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.addon_characters = portraits
+            .into_iter()
+            .map(|(id, portraits)| {
+                let name = lom_core::scenario_addon::text(project, &format!("Character/{id}"))
+                    .unwrap_or_else(|| id.to_owned());
+                json!({"id":id,"name":name,"portraits":portraits})
+            })
+            .collect();
+        self.append_addon_characters();
+    }
+    fn append_addon_characters(&mut self) {
+        if let Some(rows) = self.data["characters"].as_array_mut() {
+            rows.retain(|row| !self.addon_characters.iter().any(|a| a["id"] == row["id"]));
+            rows.extend(self.addon_characters.iter().cloned());
         }
     }
     pub fn sync_assets(&mut self, assets: &std::collections::BTreeMap<String, Vec<u8>>) {
@@ -162,6 +198,7 @@ impl Catalog {
                 a.push(entry);
             }
         }
+        self.append_addon_characters();
     }
     pub fn label(&self, kind: &str) -> String {
         let key = format!("node.{kind}");

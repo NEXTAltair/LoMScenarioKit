@@ -3809,6 +3809,18 @@
     "오디오 재생 상태를 확인할 수 없습니다",
     "Could not read audio playback status"
   ],
+  "从自定义角色示例开始": [
+    "從自訂角色範例開始",
+    "追加キャラのサンプルから始める",
+    "추가 캐릭터 예제로 시작",
+    "Start from the custom character example"
+  ],
+  "包含自定义角色的 7 种表情、介绍卡、选项和条件分支的一章。创建可直接保存的编辑副本。": [
+    "包含自訂角色的 7 種表情、介紹卡、選項和條件分支的一章。建立可直接儲存的編輯副本。",
+    "追加キャラの7表情・紹介カード・選択肢・条件分岐を含む1章です。編集して保存できるコピーを作ります。",
+    "추가 캐릭터의 7가지 표정, 소개 카드, 선택지, 조건 분기가 있는 1개 장입니다. 저장할 수 있는 편집용 사본을 만듭니다.",
+    "One chapter with a custom character: seven expressions, an introduction card, choices and conditional branches. Creates an editable copy you can save."
+  ],
   "从示例开始": [
     "從範例開始",
     "サンプルから始める",

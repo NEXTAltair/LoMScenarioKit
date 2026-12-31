@@ -39,7 +39,7 @@ pub fn revision(project: &Project) -> Result<String> {
     let bytes = stable_json(&document(project))?;
     digest.update((bytes.len() as u64).to_le_bytes());
     digest.update(bytes);
-    for (path, content) in &project.assets {
+    for (path, content) in project.assets.iter().chain(&project.addon_files) {
         digest.update((path.len() as u64).to_le_bytes());
         digest.update(path.as_bytes());
         digest.update((content.len() as u64).to_le_bytes());

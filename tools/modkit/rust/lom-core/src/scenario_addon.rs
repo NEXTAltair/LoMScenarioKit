@@ -24,6 +24,57 @@ pub const SUPPORTED: &[&str] = &[
     "intro",
     "end",
 ];
+/// `text.<language>.csv` at the root of a scenario folder.
+pub fn is_text_file(name: &str) -> bool {
+    name.strip_prefix("text.")
+        .and_then(|rest| rest.strip_suffix(".csv"))
+        .is_some_and(language_code)
+}
+/// A file an authoring project may copy unchanged into the exported folder.
+pub fn is_addon_file(name: &str) -> bool {
+    is_text_file(name) || (name.starts_with("characters/") && name.ends_with(".png"))
+}
+fn language_code(language: &str) -> bool {
+    !language.is_empty()
+        && language.len() <= 32
+        && language
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+/// The value of `key` in the project's text file for its default language.
+pub fn text(project: &Project, key: &str) -> Option<String> {
+    let config = &project.manifest["_editor"]["scenario_addon"];
+    let language = string(config, "default_language", "ja");
+    let bytes = project.addon_files.get(&format!("text.{language}.csv"))?;
+    csv_rows(std::str::from_utf8(bytes).ok()?)
+        .into_iter()
+        .find(|row| row.len() > 1 && row[0] == key)
+        .map(|mut row| row.swap_remove(1))
+}
+/// Same rules as the plugin's reader (src/Shared/Csv.cs).
+fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let (mut rows, mut row, mut field) = (Vec::new(), Vec::new(), String::new());
+    let mut quoted = false;
+    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.next_if_eq(&'"').is_some() => field.push('"'),
+            '"' => quoted = !quoted,
+            ',' if !quoted => row.push(std::mem::take(&mut field)),
+            '\r' if !quoted => {}
+            '\n' if !quoted => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            _ => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
 pub fn enabled(project: &Project) -> bool {
     project.manifest["target"] == TARGET
 }
@@ -246,16 +297,11 @@ pub fn output(project: &Project) -> Result<BTreeMap<String, Vec<u8>>> {
         }
     }
     let language = string(config, "default_language", "ja");
-    ensure!(
-        !language.is_empty()
-            && language.len() <= 32
-            && language
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
-        "default_language が不正です"
-    );
+    ensure!(language_code(language), "default_language が不正です");
     files.insert(format!("text.{language}.csv"), b"# key,text\n".to_vec());
     files.insert("scenario.json".into(), crate::stable_json(config)?);
+    // Character pictures and texts already use the exported layout.
+    files.extend(project.addon_files.clone());
     Ok(files)
 }
 

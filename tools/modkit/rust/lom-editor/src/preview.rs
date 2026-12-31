@@ -620,6 +620,9 @@ fn character_display_name(project: &Project, id: &str) -> String {
         }
         return id.to_owned();
     }
+    if let Some(name) = lom_core::scenario_addon::text(project, &format!("Character/{id}")) {
+        return name;
+    }
     let name = lom_core::validate::editor_data()["characters"]
         .as_array()
         .into_iter()
@@ -719,7 +722,23 @@ impl Preview {
             }
             return None;
         }
-        if let Some(bytes) = p.assets.get(name) {
+        if character {
+            let own = |file: String| {
+                let path = format!("characters/{name}/{file}");
+                p.addon_files
+                    .get(&path)
+                    .map(|b| (format!("project:{path}"), b.clone(), json!({})))
+            };
+            let found = (portrait != "normal")
+                .then(|| own(format!("portraits/{portrait}.png")))
+                .flatten()
+                .or_else(|| own("avatar.png".into()))
+                .or_else(|| own("portraits/normal.png".into()));
+            if found.is_some() {
+                return found;
+            }
+        }
+        if let Some(bytes) = p.addon_files.get(name).or_else(|| p.assets.get(name)) {
             return Some((format!("project:{name}"), bytes.clone(), json!({})));
         }
         let rel = if character {
@@ -754,6 +773,16 @@ impl Preview {
             std::fs::read(&canon).ok()?,
             json!({}),
         ))
+    }
+    #[cfg(test)]
+    pub(crate) fn character_image(
+        &self,
+        p: &Project,
+        name: &str,
+        portrait: &str,
+    ) -> Option<Vec<u8>> {
+        self.asset(p, name, true, portrait)
+            .map(|(_, bytes, _)| bytes)
     }
     fn texture(
         &mut self,
@@ -1534,6 +1563,22 @@ fn card_data(project: &Project, node: &Value) -> Option<CardData> {
                     }
                     break;
                 }
+            }
+            _ if lom_core::scenario_addon::text(
+                project,
+                &format!("Character/{}", text(node, "character")),
+            )
+            .is_some() =>
+            {
+                let id = text(node, "character");
+                let own = |key: &str| {
+                    lom_core::scenario_addon::text(project, &format!("{key}/{id}"))
+                        .unwrap_or_default()
+                };
+                card.title = own("CharacterTitle");
+                card.name = own("Character");
+                card.body = own("CharacterIntro0");
+                card.image = format!("characters/{id}/avatar.png");
             }
             _ => {
                 let id = text(node, "character");
