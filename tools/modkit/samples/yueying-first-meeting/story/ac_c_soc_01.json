@@ -1,0 +1,1274 @@
+{
+  "id": "ac_c_soc_01",
+  "nodes": [
+    {
+      "id": "n001_bgm_daily",
+      "name": "普通_001",
+      "op": "play",
+      "type": "music"
+    },
+    {
+      "id": "n002_scene_fortress",
+      "type": "scene",
+      "view": "fortress"
+    },
+    {
+      "character": "player",
+      "facing": "right",
+      "fadeDuration": 0.4,
+      "id": "n003_show_player",
+      "portrait": "nervous1",
+      "position": "L2",
+      "type": "show"
+    },
+    {
+      "character": "player",
+      "id": "n004_player_tired",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "ふう、腰が痛い……午前中ずっと鍛冶場でふいごを踏まされた挙句、昼飯抜きで外堡の百姓衆んとこまで修理上がりの鍬を届けさせられるとはな。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n005_player_breathe",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "だがまあ、山腹の外堡まで降りてくりゃ大院の小言も届かねえ。昔から顔馴染みのじいさんばあさんに挨拶したら、茶屋で粗茶でも一杯――",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "facing": "left",
+      "fadeDuration": 0.1,
+      "id": "n007_show_b4",
+      "portrait": "laugh1",
+      "position": "SR",
+      "type": "show"
+    },
+    {
+      "character": "brother4",
+      "duration": 0.35,
+      "from": "SR",
+      "id": "n008_move_b4_in",
+      "to": "R2",
+      "type": "move"
+    },
+    {
+      "character": "brother4",
+      "id": "n009_b4_greet",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "おっ、いたいた！ 趙活師弟、ちょうどいい所で会ったっす！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n010_player_wary",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "うわっ、四師兄！？ ……その揉み手とニヤケ面、ろくな用事じゃないだろ！",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "id": "n011_b4_troupe",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "人聞きの悪いこと言わないでほしいっすよ。ほら、広場の向こうの人だかりが見えるっすか？ 蜀と荊湖を回ってる旅芸人一座が、今年も外堡に巡業に来てるんすよ。",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "id": "n013_b4_rumor",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "なんでもあの一座の若い剣舞娘、背中に妙な拵えの一本鞘を背負って、そりゃあ見事な剣器舞を見せるって評判で……外堡の連中もよその行商人もみんな広場に釘付けっす！",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "id": "n014_b4_scheme",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "つまり今あそこの横で唐門特製の気付け薬と焼き菓子の屋台を広げれば、面白いように銭が落ちるんすよ！ そういうわけで趙活師弟、厨房から頼まれた乾物の買い出し、代わりに行ってきてほしいっす！",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "duration": 0.25,
+      "from": "R2",
+      "id": "n015_move_b4_close",
+      "to": "M",
+      "type": "move"
+    },
+    {
+      "id": "n016_se_heavy_coins",
+      "kind": "sound",
+      "name": "重物掉落_002",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "player",
+      "id": "n017_player_iron_coins",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "ぐおっ、重っ！？ おい待て四師兄、この袋の中身、全部『鉄銭』じゃねえか！ 銅銭じゃなくて鉄銭の束なんか持たされたら、乾物と合わせりゃ腰が抜けるぞ！",
+      "type": "say"
+    },
+    {
+      "character": "brother4",
+      "id": "n018_b4_excuse",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "蜀の買い出しは鉄銭が基本っすからねえ、足腰の鍛錬だと思って頑張ってほしいっす！ 手間賃は今度ツケにしとくっすよ、じゃあ僕は屋台の場所取りに行くっすー！",
+      "type": "say"
+    },
+    {
+      "id": "n019_se_b4_dash",
+      "kind": "sound",
+      "name": "飛走_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "brother4",
+      "duration": 0.3,
+      "from": "M",
+      "id": "n020_move_b4_out",
+      "to": "SR",
+      "type": "move"
+    },
+    {
+      "character": "brother4",
+      "fadeDuration": 0.1,
+      "id": "n021_hide_b4",
+      "type": "hide"
+    },
+    {
+      "character": "player",
+      "id": "n022_player_grumble",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "あっ、こら待て四師兄！ ……ちっ、逃げ足の速い奴め。金槌と鉄くさびが入った工具袋の上に、この鉄銭の束まで抱えて歩けっていうのかよ……。",
+      "type": "say"
+    },
+    {
+      "id": "n024_se_applause",
+      "kind": "sound",
+      "name": "掌聲_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "people1",
+      "facing": "left",
+      "fadeDuration": 0.3,
+      "id": "n025_show_crowd",
+      "portrait": "normal",
+      "position": "R3",
+      "type": "show"
+    },
+    {
+      "character": "people1",
+      "id": "n026_crowd_praise",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "いやあ見事な剣器舞だった！ 袖が翻ったと思ったらもう剣先が頭の上を舞ってやがる、夜の部も見逃せねえな！",
+      "type": "say"
+    },
+    {
+      "character": "people1",
+      "fadeDuration": 0.3,
+      "id": "n027_hide_crowd",
+      "type": "hide"
+    },
+    {
+      "character": "player",
+      "id": "n028_player_squeeze",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "おっと、昼の部が終わって見物客が一斉に流れてきたな。鉄銭の袋をぶつけねえよう、端っこを通って乾物屋へ――",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "fadeDuration": 0.1,
+      "id": "n029_show_yy",
+      "portrait": "laugh1",
+      "position": "SR",
+      "type": "show"
+    },
+    {
+      "character": "ac_yueying",
+      "duration": 0.3,
+      "from": "SR",
+      "id": "n030_move_yy_enter",
+      "to": "R1",
+      "type": "move"
+    },
+    {
+      "id": "n031_se_bump",
+      "kind": "sound",
+      "name": "防禦_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n032_yy_whoops",
+      "mode": "character",
+      "portrait": "shock",
+      "text": "よし、昼の部の小道具は片付けたし――おっと、危ない！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n033_player_whoops",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "うおっと……す、すまん、荷物が重くてよけ損ねた！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n034_yy_check",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "いや、こっちこそ脇見をしてた。悪かったな、どこも打ってないか？",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n035_player_inner_face",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "（……あれ？ 今、至近距離で俺のツラをまじまじ見たよな？ なのにギョッともせず、当たり前に心配してきやがったぞ……？）",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n036_yy_observe",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "へえ、その青い制服……あんた、山の上の唐門の人か。鍛冶場の煤の匂いに腰の工具袋、それにそんな重そうな鉄銭の束を抱えて今の一歩でよろけないとは、いい足腰をしてるな。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n037_intro_yy",
+      "intro_source": "official",
+      "type": "intro"
+    },
+    {
+      "character": "player",
+      "id": "n038_player_name",
+      "mode": "character",
+      "portrait": "nervous3",
+      "text": "お、おう……俺は趙活、唐門の外姓弟子だ。あんたがさっき広場で舞ってた旅芸人一座の……。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n039_yy_name",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "私は月英。霍月英だ。今年も外堡の広場を借りて興行させてもらってるよ。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "duration": 0.25,
+      "from": "R1",
+      "id": "n040_move_yy_mid",
+      "to": "M",
+      "type": "move"
+    },
+    {
+      "character": "aunt3",
+      "facing": "left",
+      "fadeDuration": 0.3,
+      "id": "n041_show_aunt",
+      "portrait": "normal",
+      "position": "R2",
+      "type": "show"
+    },
+    {
+      "character": "aunt3",
+      "id": "n042_aunt_ask",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "おや月英ちゃん、昼の舞はもう終わりかい？ すまないねえ、この米袋を坂の上の納屋まで上げたいんだが、今日は腰が言うことを聞かなくて……。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "right",
+      "id": "n043_face_yy_right",
+      "type": "face"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n044_yy_accept_rice",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ああ、お婆ちゃん！ いいよ、ついでだから私が担いで上がってやるよ、そこに置いときな！",
+      "type": "say"
+    },
+    {
+      "character": "child_boy1",
+      "facing": "left",
+      "fadeDuration": 0.3,
+      "id": "n045_show_boy",
+      "portrait": "normal",
+      "position": "R3",
+      "type": "show"
+    },
+    {
+      "character": "child_boy1",
+      "id": "n046_boy_ask_kite",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "うわあん、月英姉ちゃん！ おいらの紙凧、あそこの茶屋の反り軒に引っかかっちゃったんだ！ 高いとこ得意だろ、取ってくれよぉ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n047_yy_accept_kite",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "ははっ、また引っ掛けたのか！ いいよいいよ、米袋を置いたらすぐ屋根へ上がって取ってやるから泣くな！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n048_player_inner_meddle",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "（おいおい、舞台が終わったばっかりで汗も引いてないだろうに、よくもまあ次から次へとタダ働きを安請け合いする奴だな……！）",
+      "type": "say"
+    },
+    {
+      "id": "n049_bgm_danger",
+      "name": "危險_001",
+      "op": "play",
+      "type": "music"
+    },
+    {
+      "id": "n050_se_panic",
+      "kind": "sound",
+      "name": "喧鬧_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "child_boy1",
+      "fadeDuration": 0.15,
+      "id": "n051_hide_boy_tmp",
+      "type": "hide"
+    },
+    {
+      "character": "merchant1",
+      "facing": "left",
+      "fadeDuration": 0.2,
+      "id": "n052_show_merchant_panic",
+      "portrait": "normal",
+      "position": "R3",
+      "type": "show"
+    },
+    {
+      "character": "merchant1",
+      "id": "n053_merchant_runaway",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "ひいいっ、どいたどいたあーっ！！ 荷馬が蜂に刺されて暴れ出した、手綱が切れそうだ、止まらねえええっ！！",
+      "type": "say"
+    },
+    {
+      "character": "aunt3",
+      "id": "n054_aunt_scream",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "ひっ……あ、あたしの米袋が道の真ん中に……足がすくんで動けないよぉ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "id": "n055_face_yy_left",
+      "type": "face"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n056_yy_step_in",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "っ、まずい！ お婆ちゃんと坊主が撥ねられる――あんたは荷物を抱えて下がってろ、私が前に出る！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n057_player_inner_cart",
+      "mode": "character",
+      "portrait": "nervous2",
+      "text": "（おい無茶だぞ、あの荷馬車、欲張って木箱を山ほど積み上げてやがる！ 女一人で飛びついたら車ごと引きずられるぞ……！）",
+      "type": "say"
+    },
+    {
+      "dialog": "Options",
+      "id": "n058_choice_intervene",
+      "options": [
+        {
+          "goto": "n059_help_start",
+          "text": "見過ごせるか！ 鉄銭の束を放り出して一緒に荷馬車を止める"
+        },
+        {
+          "goto": "n130_pass_start",
+          "text": "下手に首を突っ込めば怪我をする、ここは脇へ退いてやり過ごす"
+        }
+      ],
+      "type": "choice"
+    },
+    {
+      "id": "n059_help_start",
+      "kind": "sound",
+      "name": "重物掉落_002",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "player",
+      "duration": 0.25,
+      "from": "L2",
+      "id": "n060_move_player_in",
+      "to": "L3",
+      "type": "move"
+    },
+    {
+      "character": "player",
+      "id": "n061_player_yell",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "ええい、邪魔だ鉄銭！ 婆さんたちはそっちの軒下へ引っ込んでろ――唐門の外姓弟子を舐めるな、止まれええっ！！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n062_yy_react_help",
+      "mode": "character",
+      "portrait": "shock",
+      "text": "あんた！？ 馬鹿、荷が重いぞ、飛ばされるなよ――せーのっ！！",
+      "type": "say"
+    },
+    {
+      "character": "aunt3",
+      "fadeDuration": 0.2,
+      "id": "n063_hide_aunt_safe",
+      "type": "hide"
+    },
+    {
+      "character": "merchant1",
+      "fadeDuration": 0.2,
+      "id": "n064_hide_merch_tmp",
+      "type": "hide"
+    },
+    {
+      "cases": [
+        {
+          "goto": "n066_reflex_clean",
+          "value": 1
+        },
+        {
+          "goto": "n071_reflex_mud",
+          "value": 2
+        }
+      ],
+      "flag": "ac_cond_reflex",
+      "id": "n065_branch_reflex",
+      "source": "condition",
+      "type": "branch"
+    },
+    {
+      "id": "n066_reflex_clean",
+      "kind": "sound",
+      "name": "防禦_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "id": "n067_narr_clean",
+      "mode": "narrative",
+      "text": "あなたは鍛冶場で鍛えた足腰で石畳を踏みしめ、月英と呼吸を合わせて暴れ馬の鼻面を一気に引き止めた。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n068_player_clean",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ぐっ……おおおっ、止まったぞ！ どうだ、毎日ふいごを踏んでる足の裏を甘く見んなよ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "goto": "n076_fade_danger",
+      "id": "n069_yy_praise_clean",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ははっ、すごいじゃないかあんた！ あの荷の重さを一歩も引かずに受け止めるとは、たいした腰だ！",
+      "type": "say"
+    },
+    {
+      "id": "n071_reflex_mud",
+      "kind": "sound",
+      "name": "揍人_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "id": "n071b_wait_mud",
+      "seconds": 0.2,
+      "type": "wait"
+    },
+    {
+      "id": "n072_se_mud",
+      "kind": "sound",
+      "name": "泥巴_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "id": "n073_narr_mud",
+      "mode": "narrative",
+      "text": "あなたは手綱にしがみついて泥水の上を引きずられながらも、水桶の石枠に両踵を引っ掛けて強引に荷馬車を食い止めた。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n074_player_mud",
+      "mode": "character",
+      "portrait": "sad2",
+      "text": "ぶべっ……げほっ、ごほっ！ と、止まった……俺の青い制服が泥だらけじゃねえか……！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n075_yy_praise_mud",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ぷっ……あははっ、すまんすまん！ だが手綱を離さなかったおかげで婆ちゃんも坊主も無傷だ、大した根性だよ趙活！",
+      "type": "say"
+    },
+    {
+      "id": "n076_fade_danger",
+      "name": "危險_001",
+      "op": "fadeout",
+      "seconds": 1.0,
+      "type": "music"
+    },
+    {
+      "id": "n076b_bgm_back_daily",
+      "name": "普通_001",
+      "op": "play",
+      "type": "music"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n077_yy_calm_horse",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "よしよし、もう怖くないぞ。尻のあたりに蜂の針が残ってただけだ……ほら、抜いたから落ち着きな。",
+      "type": "say"
+    },
+    {
+      "character": "aunt3",
+      "facing": "left",
+      "fadeDuration": 0.25,
+      "id": "n078_show_aunt_thanks",
+      "portrait": "normal",
+      "position": "R2",
+      "type": "show"
+    },
+    {
+      "character": "aunt3",
+      "id": "n079_aunt_thanks",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "おお、ありがとうよ月英ちゃん！ それに趙活ちゃんも、昔から外堡で一番働き者だったけど、ほんに頼もしくなったねえ！",
+      "type": "say"
+    },
+    {
+      "character": "aunt3",
+      "fadeDuration": 0.25,
+      "id": "n080_hide_aunt_done",
+      "type": "hide"
+    },
+    {
+      "character": "merchant1",
+      "facing": "left",
+      "fadeDuration": 0.25,
+      "id": "n081_show_merchant_stingy",
+      "portrait": "normal",
+      "position": "R3",
+      "type": "show"
+    },
+    {
+      "character": "merchant1",
+      "id": "n082_merchant_insult",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "ひ、ひいいっ、俺の売り物の漆器は割れてねえだろうな！？ ……って、なんだこの薄汚れた不細工なツラは！ おい、さては馬を驚かせて荷を掠め取ろうとした山賊か当たり屋の仲間か！？",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n083_player_angry_merch",
+      "mode": "character",
+      "portrait": "angry2",
+      "text": "なっ……山賊の仲間だと！？ 人がせっかく命張って荷馬車を止めてやったのに、なんだその言い草は！",
+      "type": "say"
+    },
+    {
+      "character": "merchant1",
+      "id": "n084_merchant_axle",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "うるせえ、ビタ一文だって礼なんざ払わねえぞ！ ああクソッ、急いで荊湖へ荷を運ばにゃならんってのに、今の騒ぎで車軸の木にヒビが入っちまったじゃねえか！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "right",
+      "id": "n085_face_yy_merch",
+      "type": "face"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n086_yy_scold_merch",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "おい旦那、いい加減にしろ。荷を欲張って積みすぎた自分の不始末を棚に上げて、助けてくれた恩人の顔をあげつらうとはどういう了見だ！",
+      "type": "say"
+    },
+    {
+      "character": "merchant1",
+      "id": "n087_merchant_cower",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "ひっ……け、剣舞の姉ちゃんまで凄むんじゃねえよ！ だが車軸が折れたら商売あがったりなんだよぉ……！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n088_player_step_axle",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "……チッ、月英、いいからちょっと退いてろ。こいつのツラを見てたら無性に金槌を振るいたくなってきた！",
+      "type": "say"
+    },
+    {
+      "id": "n089_se_forge1",
+      "kind": "sound",
+      "name": "鍛造_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "id": "n090_wait_forge",
+      "seconds": 0.45,
+      "type": "wait"
+    },
+    {
+      "id": "n091_se_forge2",
+      "kind": "sound",
+      "name": "鍛造_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "id": "n092_narr_wedge",
+      "mode": "narrative",
+      "text": "あなたは工具袋から無骨な鉄くさびを抜き出し、ヒビの入った荷馬車の車軸へ金槌で力任せに叩き込んだ。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n093_player_curse_merch",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "ほらよ、鍛冶場仕込みの鉄くさびでガッチガチに締め直してやったぞ！ 礼なんざ要らねえ、その代わり荷を積みすぎて西の狭い桟道で谷底へ往生すんなよ、ケチ旦那！",
+      "type": "say"
+    },
+    {
+      "character": "merchant1",
+      "id": "n094_merchant_flee",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "ひ、ひいいっ、おっかねえ唐門の弟子だ！ わ、分かったから行くよ、ほら動け駄馬ーっ！",
+      "type": "say"
+    },
+    {
+      "character": "merchant1",
+      "duration": 0.35,
+      "from": "R3",
+      "id": "n095_move_merch_out",
+      "to": "SR",
+      "type": "move"
+    },
+    {
+      "character": "merchant1",
+      "fadeDuration": 0.1,
+      "id": "n096_hide_merch_out",
+      "type": "hide"
+    },
+    {
+      "flag": "ac_f_c_soc_01",
+      "id": "n097_flag_soc01",
+      "op": "set",
+      "type": "game_flag",
+      "value": 1
+    },
+    {
+      "flag": "ac_f_yy_phase",
+      "id": "n098_flag_phase1",
+      "op": "set",
+      "type": "game_flag",
+      "value": 1
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "id": "n099_face_yy_back",
+      "type": "face"
+    },
+    {
+      "character": "player",
+      "id": "n100_player_loss",
+      "mode": "character",
+      "portrait": "sad2",
+      "text": "……はあ、腹立ち紛れに直してやっちまった。タダ働きの上に鍛造用の鉄くさびまで一本損して、心相がゴリゴリ削れるぜ……。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n101_yy_laugh_craft",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "ははっ、口では悪態をつきながら、あんなに真っ直ぐ頑丈にくさびを打ち込んでやるとはな。あんた、つくづくお人好しでいい腕をしてるよ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n102_yy_go_roof",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "さて、お婆ちゃんの米袋を納屋へ運んで、ついでにあの反り軒の紙凧も取ってこよう。ちょっとそこで待っててくれ！",
+      "type": "say"
+    },
+    {
+      "id": "n103_se_roof_leap",
+      "kind": "sound",
+      "name": "飛走_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "ac_yueying",
+      "fadeDuration": 0.2,
+      "id": "n104_hide_yy_roof",
+      "type": "hide"
+    },
+    {
+      "id": "n105_wait_roof",
+      "seconds": 0.5,
+      "type": "wait"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "fadeDuration": 0.25,
+      "id": "n106_show_yy_back",
+      "portrait": "smile",
+      "position": "R1",
+      "type": "show"
+    },
+    {
+      "character": "player",
+      "id": "n107_player_roof_shock",
+      "mode": "character",
+      "portrait": "doubt",
+      "text": "うおっ、もう戻ってきたのか！？ おい待て、今、茶屋の柱から反り軒へ駆け上がったのに、古瓦がカタンとひとつも鳴らなかったぞ……どういう軽功だ？",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n108_yy_roof_excuse",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "軽功ってほど大層なもんじゃないさ。旅芸人はよその店の屋根瓦を割ったら弁償だからな、継ぎ目に体重を逃がすのに慣れてるだけだよ。",
+      "type": "say"
+    },
+    {
+      "character": "child_boy1",
+      "facing": "left",
+      "fadeDuration": 0.2,
+      "id": "n109_show_boy_happy",
+      "portrait": "normal",
+      "position": "R3",
+      "type": "show"
+    },
+    {
+      "character": "child_boy1",
+      "id": "n110_boy_thanks",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "わあい、月英姉ちゃんありがとーっ！",
+      "type": "say"
+    },
+    {
+      "character": "child_boy1",
+      "fadeDuration": 0.2,
+      "id": "n111_hide_boy_done",
+      "type": "hide"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n112_yy_invite_tea",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ふう、さすがに喉が渇いたな。趙活、さっきは巻き込んで悪かった。あそこの茶屋で粗茶と塩豆くらい奢らせてくれよ！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "fadeDuration": 0.2,
+      "id": "n112b_hide_p_trans",
+      "type": "hide"
+    },
+    {
+      "character": "ac_yueying",
+      "fadeDuration": 0.2,
+      "id": "n112c_hide_yy_trans",
+      "type": "hide"
+    },
+    {
+      "id": "n112d_fade_to_tea",
+      "name": "普通_001",
+      "op": "fadeout",
+      "seconds": 0.8,
+      "type": "music"
+    },
+    {
+      "id": "n113_scene_teashop",
+      "type": "scene",
+      "view": "teashop"
+    },
+    {
+      "id": "n114_bgm_teashop",
+      "name": "普通_002",
+      "op": "play",
+      "type": "music"
+    },
+    {
+      "character": "player",
+      "facing": "right",
+      "fadeDuration": 0.3,
+      "id": "n115_show_player_tea",
+      "portrait": "normal",
+      "position": "L2",
+      "type": "show"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "fadeDuration": 0.3,
+      "id": "n116_show_yy_tea",
+      "portrait": "smile",
+      "position": "R2",
+      "type": "show"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n118_yy_pour",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "ほら、熱い粗茶と塩豆だ。……こうして山腹の茶屋から見上げると、峰の向こうへ雲がひとつだけふらりと流れていって、気持ちのいい春風だな。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n119_yy_jingting",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "昔、うちの師匠が移動の荷車の上でよく口ずさんでたっけ。『衆鳥、高く飛び尽き……孤雲、独り去りて閑（しず）かなり』ってさ。",
+      "type": "say"
+    },
+    {
+      "cases": [
+        {
+          "goto": "n121_lit_high",
+          "value": 1
+        },
+        {
+          "goto": "n124_lit_low",
+          "value": 2
+        }
+      ],
+      "flag": "ac_cond_literacy",
+      "id": "n120_branch_literacy",
+      "source": "condition",
+      "type": "branch"
+    },
+    {
+      "character": "player",
+      "id": "n121_lit_high",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "……ああ、李白の『独坐敬亭山』だな。『相看て両つながら厭わず、ただ敬亭山あるのみ』……書庫の古い詩集を虫干しした時に読んだ覚えがあるぞ。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n122_yy_impressed_lit",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "おっ、題名までスラスラ出るとは大した学問だな！ 鍛冶と荷運びだけかと思ったら、あんた結構本も読んでるんだな。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "goto": "n126_poem_xiakexing",
+      "id": "n123_player_humble_lit",
+      "mode": "character",
+      "portrait": "nervous3",
+      "text": "よ、よせよ、三師兄の手伝いで帳簿や書物を運ぶついでに盗み読みしただけだ。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n124_lit_low",
+      "mode": "character",
+      "portrait": "doubt",
+      "text": "……ん？ どっかで聞いたような文句だな。たしか麓の講談師が前口上で言ってた、昔のえらい詩人の……ええと、なんだっけか。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n125_yy_tell_title",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "ははっ、李白の『独坐敬亭山』だよ。私も難しい学問があるわけじゃないさ、師匠の口癖が耳に残ってるだけだ。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n126_poem_xiakexing",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "李白っていえば、もうひとつ剣客の有名な詩があるだろ。『十歩に一人を殺し、千里に行きても留まらず』……『俠客行』だったか！ さっきのあんたの身のこなし、ちょっとあれみたいだったぜ。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n127_yy_xiakexing1",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "おいおい、十歩ごとに人を斬ってたらただの辻斬りじゃないか。……でもまあ、うちの師匠が一番好きだったのも、その『俠客行』の続きの句だよ。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n128_yy_xiakexing2",
+      "mode": "character",
+      "portrait": "serious",
+      "text": "『事了（おわ）りて衣を払って去り、深く身と名を蔵（かく）す』――仕事を終えたら袖の埃を払って立ち去り、自分の身も名前も深く隠す、ってやつさ。",
+      "type": "say"
+    },
+    {
+      "dialog": "Options",
+      "id": "n129_choice_poem",
+      "options": [
+        {
+          "goto": "n140_poem_hero",
+          "text": "やっぱり大俠たるもの、颯爽と背を向けて去るのが粋だよな！"
+        },
+        {
+          "goto": "n143_poem_real",
+          "text": "いや、さっきみたいに礼も貰わず去ったらただのタダ働きだろ……"
+        }
+      ],
+      "type": "choice"
+    },
+    {
+      "character": "player",
+      "duration": 0.25,
+      "from": "L2",
+      "id": "n130_pass_start",
+      "to": "L1",
+      "type": "move"
+    },
+    {
+      "character": "player",
+      "id": "n131_player_step_aside",
+      "mode": "character",
+      "portrait": "nervous2",
+      "text": "（お、俺は四師兄から預かった鉄銭の束を抱えてるんだ、ここで怪我でもしたら大院で何を言われるか分からねえ……！）",
+      "type": "say"
+    },
+    {
+      "id": "n132_se_pass_crash",
+      "kind": "sound",
+      "name": "重物掉落_002",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n133_yy_solo_stop",
+      "mode": "character",
+      "portrait": "angry1",
+      "text": "っ、このおっ……藁束の山へ逸れろ、どうだあっ！！",
+      "type": "say"
+    },
+    {
+      "character": "aunt3",
+      "fadeDuration": 0.2,
+      "id": "n134_hide_aunt_pass",
+      "type": "hide"
+    },
+    {
+      "character": "merchant1",
+      "fadeDuration": 0.2,
+      "id": "n135_hide_merch_pass",
+      "type": "hide"
+    },
+    {
+      "character": "ac_yueying",
+      "fadeDuration": 0.3,
+      "id": "n136_hide_yy_pass",
+      "type": "hide"
+    },
+    {
+      "id": "n136b_fade_danger_pass",
+      "name": "危險_001",
+      "op": "fadeout",
+      "seconds": 1.0,
+      "type": "music"
+    },
+    {
+      "id": "n136c_bgm_calm_pass",
+      "name": "普通_001",
+      "op": "play",
+      "type": "music"
+    },
+    {
+      "id": "n137_narr_pass",
+      "mode": "narrative",
+      "text": "あなたは剣舞娘が単独で暴れ馬を藁束へ逸らすのを遠目に見届けてから、脇道を抜けて乾物の買い出しだけを済ませた。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n138_player_pass_end",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "（……たいした身のこなしの旅芸人だったな。ま、余計な首を突っ込まなくて正解だろ、さっさと厨房へ乾物を届けて帰るか。）",
+      "type": "say"
+    },
+    {
+      "id": "n139b_end_pass",
+      "type": "end"
+    },
+    {
+      "flag": "ac_f_c_soc_01_poem",
+      "id": "n140_poem_hero",
+      "op": "set",
+      "type": "game_flag",
+      "value": 1
+    },
+    {
+      "character": "player",
+      "id": "n141_player_poem_hero",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "やっぱり大俠たるもの、悪党をぶっ飛ばした後に名前も名乗らず颯爽と背を向けて去るのが一番粋だよな！ 一度でいいからやってみたいぜ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "goto": "n146_poem_core1",
+      "id": "n142_yy_reply_hero",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "ははっ、世間の武俠連中はみんなそう言ってあの詩に憧れるな。……だけど私は、あれは『カッコつけたい人間』の詩じゃないと思ってるんだ。",
+      "type": "say"
+    },
+    {
+      "flag": "ac_f_c_soc_01_poem",
+      "id": "n143_poem_real",
+      "op": "set",
+      "type": "game_flag",
+      "value": 2
+    },
+    {
+      "character": "player",
+      "id": "n144_player_poem_real",
+      "mode": "character",
+      "portrait": "nervous1",
+      "text": "……綺麗事ばっか言いやがって。さっきの車軸直しみたいに名も告げず礼も貰わず去ったら、鉄くさび一本丸損のタダ働きじゃねえか。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n145_yy_reply_real",
+      "mode": "character",
+      "portrait": "laugh2",
+      "text": "あははっ、違いない！ だがな趙活、案外あんたのそのボヤキの方が、気取った剣客なんかよりずっとあの詩の本音に近いと思うぞ。",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n146_poem_core1",
+      "mode": "character",
+      "portrait": "serious",
+      "text": "誰かを助けたことや腕っぷしを売り物にして、大俠だの英雄だのとチヤホヤされたら、そいつはもう高い壇の上から降りられなくなるだろ？",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n147_yy_core2",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "だから用が済んだら袖の埃を払って、また当たり前の人混みの中へ帰っていく。名も顔も残さず、ただ自分の手仕事と芸の汗だけで飯を食う……その方がずっと気楽で、飯も美味いさ。",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n148_player_inner_wind",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "（……妙に実感のこもった言い方をするな、この旅芸人。普段お節介ばっかり焼いてるくせに、欲がないというか、春風みてえな奴だ。）",
+      "type": "say"
+    },
+    {
+      "character": "artist1",
+      "facing": "left",
+      "fadeDuration": 0.15,
+      "id": "n150_show_mate",
+      "portrait": "normal",
+      "position": "SR",
+      "type": "show"
+    },
+    {
+      "character": "artist1",
+      "duration": 0.3,
+      "from": "SR",
+      "id": "n150b_move_mate_in",
+      "to": "R3",
+      "type": "move"
+    },
+    {
+      "character": "artist1",
+      "id": "n151_mate_call",
+      "mode": "character",
+      "portrait": "normal",
+      "text": "おーい月英ーっ！ やっぱり茶屋にいたのか！ また外堡の頼まれごとに首を突っ込んで油を売ってたな、早く戻らねえと座長に夜の部の大幕張りを全部押し付けられるぞーっ！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "right",
+      "id": "n152_face_yy_mate",
+      "type": "face"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n153_yy_oops",
+      "mode": "character",
+      "portrait": "shock",
+      "text": "うわっ、いけね、もうそんな刻限か！ 今すぐ戻るって座長に言っといてくれー！",
+      "type": "say"
+    },
+    {
+      "character": "artist1",
+      "fadeDuration": 0.25,
+      "id": "n154_hide_mate",
+      "type": "hide"
+    },
+    {
+      "character": "ac_yueying",
+      "facing": "left",
+      "id": "n155_face_yy_farewell",
+      "type": "face"
+    },
+    {
+      "id": "n156_se_tea_coin",
+      "kind": "sound",
+      "name": "丟錢_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n157_yy_pay_thanks",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "茶代はここに置いておくぞ！ 今日は手伝ってくれて助かったよ、唐門の趙活！ あんたのおかげで、いい春の昼下がりになった！",
+      "type": "say"
+    },
+    {
+      "character": "player",
+      "id": "n158_player_farewell",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "おう、夜の部の剣器舞も精々客を沸かせてこいよ、月英！ ……あっ、いけねえ、俺も四師兄に頼まれた乾物を買って山へ帰らねえと！",
+      "type": "say"
+    },
+    {
+      "character": "ac_yueying",
+      "id": "n159_yy_farewell",
+      "mode": "character",
+      "portrait": "smile",
+      "text": "ははっ、お互い下働きは楽じゃないな！ それじゃあまたな、唐門のお兄さん！",
+      "type": "say"
+    },
+    {
+      "id": "n160_se_yy_leave",
+      "kind": "sound",
+      "name": "飛走_001",
+      "op": "play",
+      "type": "sound"
+    },
+    {
+      "character": "ac_yueying",
+      "duration": 0.35,
+      "from": "R2",
+      "id": "n161_move_yy_out",
+      "to": "SR",
+      "type": "move"
+    },
+    {
+      "character": "ac_yueying",
+      "fadeDuration": 0.1,
+      "id": "n162_hide_yy_out",
+      "type": "hide"
+    },
+    {
+      "character": "player",
+      "id": "n163_player_closing",
+      "mode": "character",
+      "portrait": "laugh1",
+      "text": "……嵐みてえに騒がしくて、気持ちのいい奴だったな。よし、放置してた鉄銭の束を回収して、乾物屋へ走るか！",
+      "type": "say"
+    },
+    {
+      "id": "n165_end_main",
+      "type": "end"
+    }
+  ],
+  "start": "n001_bgm_daily",
+  "story_schema": 2,
+  "title": "春風と旅芸人"
+}

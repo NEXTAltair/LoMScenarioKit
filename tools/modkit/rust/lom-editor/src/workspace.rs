@@ -157,6 +157,7 @@ enum Pending {
     New,
     NewAddon,
     FirstSample,
+    CharacterSample,
     Template(String),
     Recover(PathBuf),
     Open(PathBuf),
@@ -489,6 +490,7 @@ impl App {
         let selected = 0;
         let mut catalog = Catalog::new();
         catalog.sync_assets(&p.assets);
+        catalog.set_addon_characters(&p);
         let snap = snapshot(&p);
         let base = user_root().join("rust/recovery");
         let stamp = SystemTime::now()
@@ -960,8 +962,13 @@ impl App {
             }
             Pending::New => self.install(new_addon_project()),
             Pending::NewAddon => self.install(Project::new_scenario("addon")),
-            Pending::FirstSample => {
-                match crate::first_sample::create(&user_root().join("projects")) {
+            Pending::FirstSample | Pending::CharacterSample => {
+                let create = if matches!(pending, Pending::CharacterSample) {
+                    crate::first_sample::create_character
+                } else {
+                    crate::first_sample::create
+                };
+                match create(&user_root().join("projects")) {
                     Ok(project) => {
                         self.install(project);
                         self.view = View::Stage;
@@ -1017,6 +1024,7 @@ impl App {
         self.preview_elapsed = None;
         self.remember_source();
         self.catalog.sync_assets(&self.project.assets);
+        self.catalog.set_addon_characters(&self.project);
         self.current = self.project.manifest["entry"]
             .as_str()
             .filter(|id| self.project.stories.contains_key(*id))
@@ -1680,6 +1688,12 @@ impl App {
                             .clicked() {
                             ui.close();
                             self.request(Pending::FirstSample, ctx);
+                        }
+                        if ui.button(tr("从自定义角色示例开始"))
+                            .on_hover_text(tr("包含自定义角色的 7 种表情、介绍卡、选项和条件分支的一章。创建可直接保存的编辑副本。"))
+                            .clicked() {
+                            ui.close();
+                            self.request(Pending::CharacterSample, ctx);
                         }
                         if ui.button(tr("新建 MortalModHost 项目（兼容）")).clicked() {
                             ui.close();

@@ -297,11 +297,11 @@ GUIが保存済みなら、CLIの更新を約2秒ごとに取り込みます。G
 
 GUIの「Addonを書き出す」、またはCLIの `export` を使います。章IDは英小文字で始まる英小文字・数字・`_` の64文字以内とし、`lsa_my_story_01` のように自分の接頭辞を付けて本編との衝突を避けてください。
 
-書き出し先には `scenario.json`、`story/<章ID>.lua`、空の `text.<既定言語>.csv` ができます。既存フォルダへの上書きはしません。コメントや履歴は制作データに残り、書き出しには入りません。
+書き出し先には `scenario.json`、`story/<章ID>.lua`、`text.<既定言語>.csv` ができます。制作フォルダの直下に `characters/<キャラID>/` の PNG や `text.<言語>.csv` を置くと、そのまま書き出し、追加キャラの立ち絵・名前・紹介カードをプレビューにも使います ([シナリオ制作ガイド](scenario-guide.md)と同じ配置)。`text.<既定言語>.csv` が無ければ空のファイルを出力します。既存フォルダへの上書きはしません。コメントや履歴は制作データに残り、書き出しには入りません。
 
 対応ノードは `scene`, `show`, `hide`, `move`, `face`, `focus`, `say`, `choice`, `wait`, `game_flag`, `branch`, `music`, `sound`, `intro`, `end` です。`say` はcharacter/narrative/center、`choice` はOptions、`branch` はflag_value/conditionに対応します。次の章への移動も変換します。
 
-MortalModHostの `user:` 素材、ボイス、専用ノードや未対応のフィールドがあると、章・ノードを示して書き出しを止めます。Addon向けの新規ノード一覧には対応する種別を表示します。フォームには互換形式の項目もあるため、詳細な対応は検査結果で確認してください。画像・音声などのAddon素材は、[シナリオ制作ガイド](scenario-guide.md)の形式で書き出し先に追加します。
+MortalModHostの `user:` 素材、ボイス、専用ノードや未対応のフィールドがあると、章・ノードを示して書き出しを止めます。Addon向けの新規ノード一覧には対応する種別を表示します。フォームには互換形式の項目もあるため、詳細な対応は検査結果で確認してください。`characters/` 以外の画像・音声などのAddon素材は、[シナリオ制作ガイド](scenario-guide.md)の形式で書き出し先に追加します。
 
 章の多言語設定（`localization`）の変換は未対応です。設定のある章は検査・書き出しで拒否し、翻訳を制作データに保持します。多言語の画面にもこの制限を表示します。
 
@@ -319,6 +319,8 @@ dotnet run --project src/LoMScenarioTool -f net11.0 -- check /tmp/my-scenario-ex
 my-story/
   manifest.json       作品情報、Addon設定、判定、コメント
   story/*.json        章とノード
+  characters/<ID>/    追加キャラの画像（任意）
+  text.<言語>.csv     追加キャラの名前・紹介文（任意）
   outline/*.md        設定資料
   .authoring/
     workspace.lock    GUI・CLI共通の保存ロック

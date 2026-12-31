@@ -117,3 +117,62 @@ fn host_projects_keep_the_asset_limits() {
     let error = Project::open(&root).unwrap_err().to_string();
     assert!(error.contains("32 MiB"), "{error}");
 }
+
+#[test]
+fn character_files_round_trip_and_reach_the_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("project");
+    let mut project = scenario_addon::new_project("キャラ");
+    let text = "# key,text\nCharacter/hero,\"名前, 続き\"\n"
+        .as_bytes()
+        .to_vec();
+    project
+        .addon_files
+        .insert("text.ja.csv".into(), text.clone());
+    project
+        .addon_files
+        .insert("characters/hero/avatar.png".into(), b"picture".to_vec());
+    project.save_to(&root).unwrap();
+    let opened = Project::open(&root).unwrap();
+    assert_eq!(opened.addon_files, project.addon_files);
+    assert_eq!(
+        scenario_addon::text(&opened, "Character/hero").as_deref(),
+        Some("名前, 続き")
+    );
+    let files = scenario_addon::output(&opened).unwrap();
+    assert_eq!(files["text.ja.csv"], text);
+    assert_eq!(files["characters/hero/avatar.png"], b"picture");
+
+    // Save-as copies them; a changed picture changes the revision.
+    let mut copy = opened.clone();
+    let other = directory.path().join("copy");
+    copy.source = None;
+    copy.save_to(&other).unwrap();
+    assert_eq!(
+        Project::open(&other).unwrap().addon_files,
+        project.addon_files
+    );
+    let before = workspace_store::revision(&opened).unwrap();
+    fs::write(root.join("characters/hero/avatar.png"), b"redrawn").unwrap();
+    let after = workspace_store::revision(&Project::open(&root).unwrap()).unwrap();
+    assert_ne!(before, after);
+
+    // A package cannot hold them, so nothing is silently dropped.
+    assert!(opened.export(&directory.path().join("a.lommod")).is_err());
+}
+
+#[test]
+fn character_files_outside_the_layout_or_over_the_limit_are_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("project");
+    let mut project = scenario_addon::new_project("キャラ");
+    project
+        .addon_files
+        .insert("characters/../escape.png".into(), b"x".to_vec());
+    assert!(project.save_to(&root).is_err());
+    project.addon_files.clear();
+    project.save_to(&root).unwrap();
+    large(&root.join("characters/hero/avatar.png"), 33 * MIB);
+    let error = Project::open(&root).unwrap_err().to_string();
+    assert!(error.contains("32 MiB"), "{error}");
+}

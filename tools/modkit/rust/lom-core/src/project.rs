@@ -23,6 +23,9 @@ pub struct Project {
     /// Files under assets/ that were left on disk without loading them
     /// (Addon authoring projects only). Saving never overwrites them.
     pub skipped_assets: BTreeSet<String>,
+    /// `characters/**.png` and `text.<lang>.csv` of an Addon authoring project,
+    /// laid out as in the exported scenario folder.
+    pub addon_files: BTreeMap<String, Vec<u8>>,
     pub story_subdir: bool,
     pub has_manifest: bool,
 }
@@ -65,6 +68,7 @@ impl Project {
             source: None,
             assets: BTreeMap::new(),
             skipped_assets: BTreeSet::new(),
+            addon_files: BTreeMap::new(),
             story_subdir: true,
             has_manifest: true,
         }
@@ -128,8 +132,9 @@ impl Project {
             }
             if crate::scenario_addon::enabled(&project) {
                 project.collect_referenced_assets(&path)?;
+                project.collect_addon_files(&path)?;
             } else {
-                collect_assets(&path, &path.join("assets"), &mut project.assets)?;
+                collect_assets(&path, &path.join("assets"), &mut project.assets, &|_| true)?;
             }
         } else if path.extension().and_then(|s| s.to_str()) == Some("lommod") {
             let entries = package::read_package(&path)?;
@@ -163,7 +168,7 @@ impl Project {
             } else {
                 parent
             };
-            collect_assets(root, &root.join("assets"), &mut project.assets)?;
+            collect_assets(root, &root.join("assets"), &mut project.assets, &|_| true)?;
         }
         ensure!(!project.stories.is_empty(), "项目没有剧情章节");
         if !project.has_manifest {
@@ -213,6 +218,19 @@ impl Project {
         }
         Ok(())
     }
+    fn collect_addon_files(&mut self, root: &Path) -> Result<()> {
+        let png = |path: &Path| path.extension().is_some_and(|e| e == "png");
+        collect_assets(root, &root.join("characters"), &mut self.addon_files, &png)?;
+        for entry in fs::read_dir(root)? {
+            let path = entry?.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if crate::scenario_addon::is_text_file(name) {
+                ensure!(!path.is_symlink(), "资源不能是符号链接: {}", path.display());
+                load_asset(root, &path, &mut self.addon_files)?;
+            }
+        }
+        Ok(())
+    }
     fn insert_story(&mut self, story: Value, filename: PathBuf) -> Result<()> {
         let id = story["id"].as_str().context("剧情缺少 id")?.to_string();
         check_id(&id)?;
@@ -247,6 +265,13 @@ impl Project {
         Ok(())
     }
     pub fn save_to(&mut self, target: &Path) -> Result<()> {
+        ensure!(
+            self.addon_files.is_empty()
+                || !target
+                    .extension()
+                    .is_some_and(|e| e == "json" || e == "lommod"),
+            "characters/ と text.<言語>.csv を持つプロジェクトはフォルダへ保存してください"
+        );
         if target.extension().and_then(|s| s.to_str()) == Some("lommod") {
             self.export(target)?;
             self.source = Some(target.to_path_buf());
@@ -371,6 +396,16 @@ impl Project {
             );
             writes.push((dest, bytes.clone()));
         }
+        for (name, bytes) in &self.addon_files {
+            package::canonical_archive_name(name)?;
+            ensure!(
+                crate::scenario_addon::is_addon_file(name),
+                "Addon 素材の場所が不正です: {name}"
+            );
+            let dest = target.join(name);
+            ensure!(!dest.exists() || same_source, "目标资源已存在: {name}");
+            writes.push((dest, bytes.clone()));
+        }
         write_confined_files(&target, &writes)?;
         let root = target.canonicalize()?;
         self.paths = new_paths;
@@ -488,7 +523,12 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     })?;
     Ok(())
 }
-fn collect_assets(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
+fn collect_assets(
+    root: &Path,
+    dir: &Path,
+    out: &mut BTreeMap<String, Vec<u8>>,
+    keep: &dyn Fn(&Path) -> bool,
+) -> Result<()> {
     if !dir.exists() {
         return Ok(());
     }
@@ -501,8 +541,8 @@ fn collect_assets(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) 
         let path = entry?.path();
         ensure!(!path.is_symlink(), "资源不能是符号链接: {}", path.display());
         if path.is_dir() {
-            collect_assets(root, &path, out)?;
-        } else if path.is_file() {
+            collect_assets(root, &path, out, keep)?;
+        } else if path.is_file() && keep(&path) {
             load_asset(root, &path, out)?;
         }
     }
