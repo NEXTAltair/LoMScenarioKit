@@ -217,6 +217,11 @@
       "type": "sound"
     },
     {
+      "id": "n031b_wait_bump",
+      "seconds": 0.25,
+      "type": "wait"
+    },
+    {
       "character": "ac_yueying",
       "id": "n032_yy_whoops",
       "mode": "character",
@@ -236,7 +241,7 @@
       "character": "ac_yueying",
       "id": "n034_yy_check",
       "mode": "character",
-      "portrait": "normal",
+      "portrait": "nervous1",
       "text": "いや、こっちこそ脇見をしてた。悪かったな、どこも打ってないか？",
       "type": "say"
     },
@@ -806,7 +811,7 @@
       "character": "ac_yueying",
       "id": "n108_yy_roof_excuse",
       "mode": "character",
-      "portrait": "smile",
+      "portrait": "nervous1",
       "text": "軽功ってほど大層なもんじゃないさ。旅芸人はよその店の屋根瓦を割ったら弁償だからな、継ぎ目に体重を逃がすのに慣れてるだけだよ。",
       "type": "say"
     },
@@ -852,6 +857,11 @@
       "fadeDuration": 0.2,
       "id": "n112c_hide_yy_trans",
       "type": "hide"
+    },
+    {
+      "id": "n112c2_scene_black",
+      "type": "scene",
+      "view": "black"
     },
     {
       "id": "n112d_fade_to_tea",
@@ -901,7 +911,7 @@
       "character": "ac_yueying",
       "id": "n119_yy_jingting",
       "mode": "character",
-      "portrait": "normal",
+      "portrait": "quiet",
       "text": "昔、うちの師匠が移動の荷車の上でよく口ずさんでたっけ。『衆鳥、高く飛び尽き……孤雲、独り去りて閑（しず）かなり』ってさ。",
       "type": "say"
     },
@@ -982,7 +992,7 @@
       "character": "ac_yueying",
       "id": "n128_yy_xiakexing2",
       "mode": "character",
-      "portrait": "serious",
+      "portrait": "quiet",
       "text": "『事了（おわ）りて衣を払って去り、深く身と名を蔵（かく）す』――仕事を終えたら袖の埃を払って立ち去り、自分の身も名前も深く隠す、ってやつさ。",
       "type": "say"
     },
@@ -1140,7 +1150,7 @@
       "character": "ac_yueying",
       "id": "n147_yy_core2",
       "mode": "character",
-      "portrait": "smile",
+      "portrait": "quiet",
       "text": "だから用が済んだら袖の埃を払って、また当たり前の人混みの中へ帰っていく。名も顔も残さず、ただ自分の手仕事と芸の汗だけで飯を食う……その方がずっと気楽で、飯も美味いさ。",
       "type": "say"
     },
@@ -1151,6 +1161,11 @@
       "portrait": "normal",
       "text": "（……妙に実感のこもった言い方をするな、この旅芸人。普段お節介ばっかり焼いてるくせに、欲がないというか、春風みてえな奴だ。）",
       "type": "say"
+    },
+    {
+      "id": "n149_wait_before_mate",
+      "seconds": 0.35,
+      "type": "wait"
     },
     {
       "character": "artist1",
@@ -1187,7 +1202,7 @@
       "character": "ac_yueying",
       "id": "n153_yy_oops",
       "mode": "character",
-      "portrait": "shock",
+      "portrait": "nervous1",
       "text": "うわっ、いけね、もうそんな刻限か！ 今すぐ戻るって座長に言っといてくれー！",
       "type": "say"
     },

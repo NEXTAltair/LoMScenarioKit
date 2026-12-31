@@ -24,7 +24,7 @@ macro_rules! yueying {
     };
 }
 
-/// A chapter with a character of its own: seven portraits, cards and branches.
+/// A chapter with a character of its own: nine portraits, cards and branches.
 fn character_project() -> Result<Project> {
     let mut project = Project::new();
     project.manifest = serde_json::from_slice(yueying!("manifest.json"))?;
@@ -44,6 +44,8 @@ fn character_project() -> Result<Project> {
         "characters/ac_yueying/portraits/angry1.png",
         "characters/ac_yueying/portraits/laugh1.png",
         "characters/ac_yueying/portraits/laugh2.png",
+        "characters/ac_yueying/portraits/nervous1.png",
+        "characters/ac_yueying/portraits/quiet.png",
         "characters/ac_yueying/portraits/serious.png",
         "characters/ac_yueying/portraits/shock.png",
         "characters/ac_yueying/portraits/smile.png"
@@ -210,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn character_sample_matches_the_folder_and_shows_seven_distinct_expressions() {
+    fn character_sample_matches_the_folder_and_shows_nine_distinct_expressions() {
         let root =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/yueying-first-meeting");
         let source = Project::open(&root).unwrap();
@@ -219,7 +221,7 @@ mod tests {
         assert_eq!(sample.stories, source.stories);
         assert_eq!(sample.addon_files, source.addon_files);
         let story = &sample.stories["ac_c_soc_01"];
-        assert_eq!(story["nodes"].as_array().unwrap().len(), 166);
+        assert_eq!(story["nodes"].as_array().unwrap().len(), 169);
         lom_core::validate::validate_story(story).unwrap();
 
         let directory = tempfile::tempdir().unwrap();
@@ -233,7 +235,8 @@ mod tests {
         let node = json!({"type":"say","character":"ac_yueying","portrait":"normal"});
         let offered = catalog.options("portrait", &node, &[], &[]);
         let expressions = [
-            "normal", "smile", "laugh1", "laugh2", "angry1", "serious", "shock",
+            "normal", "smile", "laugh1", "laugh2", "angry1", "serious", "shock", "nervous1",
+            "quiet",
         ];
         let images: std::collections::BTreeSet<_> = expressions
             .iter()
