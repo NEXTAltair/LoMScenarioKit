@@ -3,12 +3,11 @@
 //! Offline interface translations shared by the native widgets.
 //! UI locales are independent of the game’s supported story translation locales.
 use serde_json::Value;
+#[cfg(not(test))]
+use std::sync::atomic::AtomicUsize;
 use std::{
     collections::BTreeMap,
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        OnceLock,
-    },
+    sync::{atomic::Ordering, OnceLock},
 };
 #[cfg(not(test))]
 static LOCALE: AtomicUsize = AtomicUsize::new(0);

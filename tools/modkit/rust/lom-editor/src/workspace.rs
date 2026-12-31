@@ -2704,7 +2704,7 @@ impl App {
         egui::SidePanel::right("preview")
             .frame(surface(true))
             // ゲームの画面を縮めて描くので、広い画面では文字が読める幅を最初から取る。
-            .default_width((ctx.screen_rect().width() * 0.48).max(shell::PREVIEW_WIDTH))
+            .default_width((ctx.content_rect().width() * 0.48).max(shell::PREVIEW_WIDTH))
             .min_width(320.0)
             .max_width((ctx.available_rect().width() - 300.0).max(320.0))
             .resizable(true)
