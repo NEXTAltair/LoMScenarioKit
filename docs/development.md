@@ -66,12 +66,12 @@
 
 必要なもの:
 
-- .NET SDK 8（`dotnet --version` で確認。手元では 8.0.423）
+- .NET SDK 11（`dotnet --version` で確認。手元では 11.0.101）
 - Python 3.9 以降（配布スクリプトは標準ライブラリのみ）
 - 活俠傳のインストール済みファイル（現行64bit版）と BepInEx 6 Unity Mono / Windows x64
 - 初回ビルド時の NuGet 接続（参照アセンブリと MoonSharp の取得）
 
-ゲーム DLL はリポジトリに含めません。各自の導入先を指定して参照します。配布版は .NET Framework 4.7.2 向け、制作ツールの検査用ビルドは .NET 8 向けです。
+ゲーム DLL はリポジトリに含めません。各自の導入先を指定して参照します。配布版は .NET Framework 4.7.2 向け、制作ツールの検査用ビルドは .NET 11 向けです。
 
 Windows（PowerShell）:
 
@@ -113,7 +113,7 @@ LoMScenarioAddon-docs/             README・制作ガイド・ライセンス
 制作ツールだけを検査する場合、ゲーム DLL は不要です。
 
 ```bash
-dotnet run --project src/LoMScenarioTool -c Release -f net8.0 -- check sample/scenario --no-pause
+dotnet run --project src/LoMScenarioTool -c Release -f net11.0 -- check sample/scenario --no-pause
 python3 -m unittest discover -s tests -v
 ```
 
@@ -169,13 +169,13 @@ dotnet build tests/StoryResolution.Harmony -c Release
 専用ログのフィルター・バッファ・タイマー・終了・同時出力・世代管理・保存障害は、ゲームDLLなしで検査できます。
 
 ```bash
-dotnet run --project tests/Logging -c Release -f net8.0
+dotnet run --project tests/Logging -c Release -f net11.0
 ```
 
 実際のBepInExを使った設定読み込みと共通ログからの分離は、ゲームのパスを指定して検査します。Unityの起動は不要です。
 
 ```bash
-dotnet run --project tests/Logging.BepInEx -c Release -f net8.0 -p:GameDir='/path/to/LegendOfMortal'
+dotnet run --project tests/Logging.BepInEx -c Release -f net11.0 -p:GameDir='/path/to/LegendOfMortal'
 ```
 
 仮画像・仮音声は `sample/scenario/` に用意済みです。再生成はビルドには不要です。画像生成には Pillow と日本語フォントが必要で、`LOM_PLACEHOLDER_FONT` でフォントのファイルパスを指定できます。音声生成は Python 標準ライブラリのみを使います。

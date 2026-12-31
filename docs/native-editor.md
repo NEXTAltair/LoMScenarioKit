@@ -308,7 +308,7 @@ MortalModHostの `user:` 素材、ボイス、専用ノードや未対応のフ�
 配布前に、既存の検査ツールで設定・素材・Lua構文を確認します。
 
 ```sh
-dotnet run --project src/LoMScenarioTool -f net8.0 -- check /tmp/my-scenario-export --no-pause
+dotnet run --project src/LoMScenarioTool -f net11.0 -- check /tmp/my-scenario-export --no-pause
 ```
 
 `lomc agent check` はゲーム側の全設定や素材の検査を置き換えません。ゲーム内でのイベント発生や演出は別途確認してください。

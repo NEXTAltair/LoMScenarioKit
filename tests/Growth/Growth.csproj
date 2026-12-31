@@ -2,7 +2,7 @@
   <!-- 開発項目の効果の合計と、開発項目・集団戦の技能を使っている間のセーブの書き換え。ゲームの DLL の型だけを使い、ゲーム (Unity) は起動しない -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
   </PropertyGroup>
   <ItemGroup>

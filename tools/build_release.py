@@ -119,7 +119,7 @@ def build(game, do_install=False):
         for project in ["LoMScenarioAddon.Patcher", "LoMScenarioAddon", "LoMScenarioTool"]:
             run("dotnet", "build", ROOT / "src" / project, "-c", "Release", "-f", "net472",
                 "-t:Rebuild", "-o", stage / project, f"-p:GameDir={game}", "--nologo")
-        run("dotnet", "build", ROOT / "src/LoMScenarioTool", "-c", "Release", "-f", "net8.0",
+        run("dotnet", "build", ROOT / "src/LoMScenarioTool", "-c", "Release", "-f", "net11.0",
             "-o", stage / "validator", "--nologo")
         run("dotnet", stage / "validator/LoMScenarioTool.dll", "check", ROOT / "sample/scenario", "--no-pause")
         package = stage / "package"
