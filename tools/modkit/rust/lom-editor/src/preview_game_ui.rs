@@ -35,43 +35,45 @@ impl Face {
     }
 }
 
+fn read_font(library: &Path, path: &Path) -> Option<egui::FontData> {
+    let path = lom_core::package::resolve_confined_file(library, path).ok()?;
+    let bytes = std::fs::read(path).ok()?;
+    // egui は解析できないフォントでパニックするので、形式を先に確かめる。
+    matches!(
+        bytes.get(..4),
+        Some([0, 1, 0, 0]) | Some(b"OTTO") | Some(b"ttcf") | Some(b"true")
+    )
+    .then(|| egui::FontData::from_owned(bytes))
+}
+
 /// 抽出したゲームのフォントを egui に登録する。登録は次のフレームから有効になる。
 /// 表示言語の切り替えで egui のフォント定義は作り直されるため、毎フレーム確認する。
 pub fn load_fonts(ctx: &egui::Context, library: &Path, mapping: &Value) {
-    let wanted: Vec<(Face, String, &str)> = Face::ALL
-        .into_iter()
-        .filter_map(|face| {
-            let path = mapping["fonts"][face.key()].as_str()?;
-            let id = format!("game-{}:{}", face.key(), library.join(path).display());
-            Some((face, id, path))
-        })
-        .collect();
-    if wanted.is_empty() {
-        return;
-    }
     let mut definitions = ctx.fonts(|fonts| fonts.definitions().clone());
     let mut changed = false;
-    for (face, id, path) in wanted {
-        if definitions.font_data.contains_key(&id) {
+    for face in Face::ALL {
+        let wanted = mapping["fonts"][face.key()].as_str().map(|path| {
+            let path = library.join(path);
+            (format!("game-{}:{}", face.key(), path.display()), path)
+        });
+        let bound = definitions
+            .families
+            .get(&face.family())
+            .and_then(|chain| chain.first());
+        if bound == wanted.as_ref().map(|(id, _)| id) {
             continue;
         }
-        let Ok(path) = lom_core::package::resolve_confined_file(library, &library.join(path))
-        else {
+        // 素材庫を切り替えたら、前の素材庫のフォントは使わない。
+        changed |= definitions.families.remove(&face.family()).is_some();
+        let Some((id, path)) = wanted else {
             continue;
         };
-        let Ok(bytes) = std::fs::read(path) else {
-            continue;
-        };
-        // egui は解析できないフォントでパニックするので、形式を先に確かめる。
-        if !matches!(
-            bytes.get(..4),
-            Some([0, 1, 0, 0]) | Some(b"OTTO") | Some(b"ttcf") | Some(b"true")
-        ) {
-            continue;
+        if !definitions.font_data.contains_key(&id) {
+            let Some(data) = read_font(library, &path) else {
+                continue;
+            };
+            definitions.font_data.insert(id.clone(), Arc::new(data));
         }
-        definitions
-            .font_data
-            .insert(id.clone(), Arc::new(egui::FontData::from_owned(bytes)));
         // ゲームのフォントに無い文字は、エディターのフォントで補う。
         let mut chain = vec![id];
         chain.extend(
@@ -291,5 +293,34 @@ pub fn choice_backdrop(stage: &Stage, header: &str) {
         stage
             .painter
             .galley(stage.pos(483.5, y), galley, Color32::WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switching_libraries_rebinds_the_game_fonts() {
+        let font = include_bytes!("../assets/fonts/NotoSansCJK-Regular.ttc");
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for root in [&a, &b] {
+            std::fs::write(root.path().join("font.ttf"), font).unwrap();
+        }
+        let mapping = serde_json::json!({"fonts":{"text":"font.ttf"}});
+        let none = serde_json::json!({});
+        let ctx = egui::Context::default();
+        let bound = |library: &Path, mapping: &Value| {
+            let _ = ctx.run(Default::default(), |ctx| load_fonts(ctx, library, mapping));
+            let _ = ctx.run(Default::default(), |_| {});
+            ctx.fonts(|fonts| {
+                let chain = fonts.definitions().families.get(&Face::Text.family())?;
+                chain.first().cloned()
+            })
+        };
+        let first = bound(a.path(), &mapping).unwrap();
+        assert_ne!(bound(b.path(), &mapping).unwrap(), first);
+        assert_eq!(bound(a.path(), &mapping).unwrap(), first);
+        assert_eq!(bound(a.path(), &none), None);
     }
 }
