@@ -25,6 +25,7 @@ internal static class Program
             CheckPatchedScripts();
             CheckIncludes();
             CheckManifest();
+            CheckWhenShapes();
             CheckDice();
             CheckDuels();
             CheckGrowth();
@@ -240,6 +241,44 @@ internal static class Program
         Check(string.Join(",", levels[1].Requires.Select(g => g.Count)) == "1,2", "AND with an OR group");
         Check(string.Join(",", levels[2].Requires.Select(g => g.Count)) == "2", "OR becomes one group");
         Check(levels[3].Requires.Count == 0 && warnings.Count == 2, "unsupported requirements are reported");
+    }
+
+    /// <summary>when の書き間違いは条件なし (null) と区別がつかないので、その項目ごと飛ばして知らせる。</summary>
+    private static void CheckWhenShapes()
+    {
+        // # のところに when を書く。書かないときは空
+        var sections = new (string Name, string Json, string Where, Func<ScenarioManifest, bool> Read)[]
+        {
+            ("events", @"""events"": [ { ""id"": ""e1"", ""position"": ""p"", ""story"": ""s""# } ]", "event 'e1'",
+                m => m.Events.Any(e => e.When == null)),
+            ("visits", @"""visits"": [ { ""id"": ""v1"", ""position"": ""p"", ""story"": ""s""# } ]", "visit 'v1'",
+                m => m.Visits.Any(v => v.When == null)),
+            ("patches", @"""patches"": [ { ""id"": ""p1"", ""script"": ""s"", ""at"": ""a"", ""code"": ""c""# } ]", "patch 'p1'",
+                m => m.Patches.Any(p => p.When == null)),
+            ("missions", @"""missions"": [ { ""id"": ""m1"", ""story"": ""s""# } ]", "mission 'm1'",
+                m => m.Missions.Any(x => x.When == null)),
+            ("battle_skills", @"""battle_skills"": [ { ""id"": ""k1"", ""base"": ""girl4""# } ]", "battle skill 'k1'",
+                m => m.BattleSkills.Any(k => k.When == null)),
+            ("developments.from", @"""developments"": [ { ""id"": ""d1"", ""base"": ""Melee_10"", ""points"": [1], ""from"": [ { ""id"": ""Melee_01""# } ] } ]", "development 'd1': from 'Melee_01'",
+                m => m.Developments.Single().From.Any(f => f.When == null)),
+        };
+        foreach (var (name, json, where, read) in sections)
+        {
+            foreach (var bad in new[] { @"""lsa_met = 1""", @"[ { ""left"": 1, ""op"": ""="", ""right"": 1 } ]", "1" })
+            {
+                var broken = Load("{ " + json.Replace("#", @", ""when"": " + bad) + " }", out var problems);
+                Check(problems.Count == 1 && problems[0].StartsWith(where + ": 'when' must be an object", StringComparison.Ordinal),
+                    $"{name}: a when written as {bad} is reported: " + string.Join("\n", problems));
+                Check(!read(broken), $"{name}: a when written as {bad} does not work unconditionally");
+            }
+            var omitted = Load("{ " + json.Replace("#", "") + " }", out var none);
+            Check(none.Count == 0 && read(omitted), $"{name}: without when it has no condition: " + string.Join("\n", none));
+        }
+
+        // 同じ項目の正しい from はつながる
+        var m2 = Load(@"{ ""developments"": [ { ""id"": ""d1"", ""base"": ""Melee_10"", ""points"": [1],
+            ""from"": [ { ""id"": ""Melee_01"", ""when"": ""x"" }, { ""id"": ""Melee_02"" } ] } ] }", out var warnings);
+        Check(warnings.Count == 1 && m2.Developments.Single().From.Single().Id == "Melee_02", "only the broken from is dropped");
     }
 
     private static void CheckDice()

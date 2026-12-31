@@ -140,10 +140,10 @@ namespace LoMScenarioAddon.Shared
                 }
                 foreach (var item in GetList(obj, "from"))
                 {
-                    if (item is Dictionary<string, object> from && !string.IsNullOrEmpty(GetString(from, "id")))
-                        def.From.Add(new DevelopmentSource { Id = GetString(from, "id"), Level = Math.Max(0, GetInt(from, "level", 0)), When = GetObject(from, "when") });
-                    else
+                    if (!(item is Dictionary<string, object> from) || string.IsNullOrEmpty(GetString(from, "id")))
                         warnings.Add($"{where}: from entries need 'id', skipped");
+                    else if (TryGetWhen(from, $"{where}: from '{GetString(from, "id")}'", warnings, out var when))
+                        def.From.Add(new DevelopmentSource { Id = GetString(from, "id"), Level = Math.Max(0, GetInt(from, "level", 0)), When = when });
                 }
                 if (obj.ContainsKey("gives"))
                 {
@@ -161,7 +161,7 @@ namespace LoMScenarioAddon.Shared
 
             foreach (var (obj, id) in Entries(root, "battle_skills", warnings))
             {
-                var skill = new BattleSkillDef { Id = id, Base = GetString(obj, "base"), When = GetObject(obj, "when"), Set = GetObject(obj, "set") ?? new Dictionary<string, object>() };
+                var skill = new BattleSkillDef { Id = id, Base = GetString(obj, "base"), Set = GetObject(obj, "set") ?? new Dictionary<string, object>() };
                 if (string.IsNullOrEmpty(skill.Base))
                 {
                     warnings.Add($"battle skill '{id}' needs 'base' (an official battle skill id such as girl4), skipped");
@@ -171,6 +171,8 @@ namespace LoMScenarioAddon.Shared
                     skill.Cooldown = Math.Max(0, GetDouble(obj, "cooldown", 0));
                 if (obj.ContainsKey("count"))
                     skill.Count = Clamp(GetInt(obj, "count", 1), 1, 20);
+                if (!TryGetWhen(obj, $"battle skill '{id}'", warnings, out skill.When))
+                    continue;
                 BattleSkills.Add(skill);
             }
         }
