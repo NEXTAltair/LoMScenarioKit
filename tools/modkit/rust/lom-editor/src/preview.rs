@@ -150,7 +150,7 @@ pub fn simulate(story: &Value, target: &str) -> Value {
     simulate_until(story, target, true)
 }
 fn simulate_until(story: &Value, target: &str, include_target: bool) -> Value {
-    let mut state = json!({"actors":{},"overlays":{},"background":null,"view":null,"custom_cg":null,"dialog":null,"choice":null,"blackout":{"amount":0.0,"dir":"lr"},"reached":false,"steps":0});
+    let mut state = json!({"actors":{},"overlays":{},"background":null,"view":null,"custom_cg":null,"cg":{},"dialog":null,"choice":null,"blackout":{"amount":0.0,"dir":"lr"},"reached":false,"steps":0});
     let Some(ns) = story["nodes"].as_array() else {
         return state;
     };
@@ -270,6 +270,16 @@ fn apply(s: &mut Value, n: &Value) {
             } else {
                 n.clone()
             };
+        }
+        "cg" => {
+            let slot = n["kind"].as_str().unwrap_or("picture");
+            if text(n, "action") == "hide" {
+                if let Some(o) = s["cg"].as_object_mut() {
+                    o.remove(slot);
+                }
+            } else {
+                s["cg"][slot] = n.clone();
+            }
         }
         "overlay" => {
             let slot = n["slot"].as_str().unwrap_or("main");
@@ -451,6 +461,73 @@ mod playback_regression_tests {
         let preview = Preview::new(Path::new("."));
         let image = preview.character_image(&project, "hero", "normal");
         assert_eq!(image.unwrap(), b"normal");
+    }
+
+    #[test]
+    fn story_pictures_cover_the_stage_without_removing_portraits() {
+        let png = |width, height| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::from_pixel(width, height, image::Rgba([9, 9, 9, 255]))
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+            bytes.into_inner()
+        };
+        let mut project = Project::new();
+        project
+            .addon_files
+            .insert("characters/hero/portraits/normal.png".into(), png(10, 20));
+        project
+            .addon_files
+            .insert("pictures/own.png".into(), png(480, 700));
+        let story = json!({"start":"show","nodes":[
+            {"id":"show","type":"show","character":"hero"},
+            {"id":"own","type":"cg","action":"show","kind":"picture","key":"own"},
+            {"id":"item","type":"cg","action":"show","kind":"item","key":"moneybag_001"},
+            {"id":"hide","type":"cg","action":"hide","kind":"picture"},
+            {"id":"unitem","type":"cg","action":"hide","kind":"item"}
+        ]});
+        let context = egui::Context::default();
+        let mut preview = Preview::new(Path::new("/not-a-repository"));
+        // Sizes of the textured images and every painted text of one frame.
+        let mut frame = |index: usize| {
+            let mut output = None;
+            for _ in 0..3 {
+                output = Some(context.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 600.0))),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            preview.show(ui, &project, &story, index, None);
+                        });
+                    },
+                ));
+            }
+            let (mut images, mut texts) = (Vec::new(), String::new());
+            for clipped in output.unwrap().shapes {
+                match clipped.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                        images.push(mesh.calc_bounds().size())
+                    }
+                    egui::Shape::Text(text) => texts.push_str(text.galley.text()),
+                    _ => {}
+                }
+            }
+            (images, texts)
+        };
+        let ratio = |size: &Vec2| (size.x / size.y * 100.0).round();
+        let (images, _) = frame(1);
+        assert_eq!(images.iter().map(ratio).collect::<Vec<_>>(), [50.0, 69.0]);
+        let (images, texts) = frame(2);
+        assert_eq!(images.len(), 2);
+        assert!(texts.contains("moneybag_001"), "{texts}");
+        let (images, texts) = frame(3);
+        assert_eq!(images.iter().map(ratio).collect::<Vec<_>>(), [50.0]);
+        assert!(texts.contains("moneybag_001"), "{texts}");
+        let (images, texts) = frame(4);
+        assert_eq!(images.len(), 1);
+        assert!(!texts.contains("moneybag_001"), "{texts}");
     }
 
     #[test]
@@ -1095,6 +1172,11 @@ impl Preview {
         if state["custom_cg"].is_object() {
             self.overlay(&ctx, &painter, p, &state["custom_cg"], rect);
         }
+        for (kind, size) in STORY_PICTURES {
+            if let Some(n) = state["cg"].get(kind) {
+                self.story_picture(&ctx, &painter, p, n, rect, size);
+            }
+        }
         let stage = game_ui::Stage {
             painter: &painter,
             screen: rect,
@@ -1426,6 +1508,50 @@ impl Preview {
             );
         }
     }
+    /// ShowPicture and its siblings: own `pictures/<key>.png` at the game's native size on a
+    /// 1920x1080 screen. Official pictures are not extracted, so their key stands in.
+    fn story_picture(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        p: &Project,
+        n: &Value,
+        rect: Rect,
+        size: Vec2,
+    ) {
+        let key = text(n, "key");
+        let path = format!("pictures/{key}.png");
+        let tex = p
+            .addon_files
+            .contains_key(&path)
+            .then(|| self.texture(ctx, p, &path, false, ""))
+            .flatten();
+        let size = tex.as_ref().map_or(size, |(tex, _)| tex.size_vec2());
+        let dest = Rect::from_center_size(rect.center(), size * (rect.width() / 1920.0));
+        // The colour the game puts behind a full-screen picture: white, black or none.
+        if text(n, "kind") == "big" {
+            let behind = match number(n, "color", 0.0) as i32 {
+                0 => Some(Color32::WHITE),
+                1 => Some(Color32::BLACK),
+                _ => None,
+            };
+            if let Some(color) = behind {
+                painter.rect_filled(rect, 0.0, color);
+            }
+        }
+        if let Some((tex, _)) = tex {
+            painter.image(tex.id(), dest, uv(), Color32::WHITE);
+        } else {
+            painter.rect_filled(dest, 4.0, Color32::from_rgb(70, 66, 92));
+            painter.text(
+                dest.center(),
+                egui::Align2::CENTER_CENTER,
+                key,
+                FontId::proportional(12.0),
+                Color32::WHITE,
+            );
+        }
+    }
     fn overlay(
         &mut self,
         ctx: &egui::Context,
@@ -1468,6 +1594,12 @@ impl Preview {
         }
     }
 }
+/// The `cg` kinds the preview draws, with the size of the official pictures.
+const STORY_PICTURES: [(&str, Vec2); 3] = [
+    ("big", Vec2::new(1920.0, 1080.0)),
+    ("picture", Vec2::new(480.0, 700.0)),
+    ("item", Vec2::new(312.0, 300.0)),
+];
 fn uv() -> Rect {
     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
 }

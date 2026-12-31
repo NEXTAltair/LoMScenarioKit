@@ -15,6 +15,7 @@ pub const SUPPORTED: &[&str] = &[
     "face",
     "focus",
     "say",
+    "cg",
     "choice",
     "wait",
     "game_flag",
@@ -30,9 +31,15 @@ pub fn is_text_file(name: &str) -> bool {
         .and_then(|rest| rest.strip_suffix(".csv"))
         .is_some_and(language_code)
 }
+/// Folders whose PNG files an authoring project keeps in the exported layout.
+pub(crate) const PICTURE_DIRS: [&str; 2] = ["characters", "pictures"];
 /// A file an authoring project may copy unchanged into the exported folder.
 pub fn is_addon_file(name: &str) -> bool {
-    is_text_file(name) || (name.starts_with("characters/") && name.ends_with(".png"))
+    is_text_file(name)
+        || (name.ends_with(".png")
+            && name
+                .split_once('/')
+                .is_some_and(|(dir, _)| PICTURE_DIRS.contains(&dir)))
 }
 fn language_code(language: &str) -> bool {
     !language.is_empty()
@@ -180,6 +187,18 @@ pub fn compile_story(story: &Value) -> Result<String> {
                         _ => code.push_str(&format!("characters.Focus({c})\n")),
                     }
                 }
+                "cg" => {
+                    fields(node,&["action","kind","key","color"])?;
+                    let shown=match string(node,"kind","picture") { "picture"=>"Picture", "item"=>"ItemPicture", "big"=>"BigPicture", other=>bail!("LoMScenarioAddon の挿絵は picture・item・big のみ対応しています: {other}") };
+                    if string(node,"action","show")=="hide" { code.push_str(&format!("runwait(mainui.Hide{shown}())\n")); }
+                    else {
+                        let key=string(node,"key","");
+                        ensure!(!key.is_empty() && !key.starts_with("user:"), "挿絵の key には公式のキーか pictures/ の名前を指定してください");
+                        // ShowBigPicture stops the story without the colour behind the picture.
+                        let color=if shown=="BigPicture" {format!(", {}",number(node,"color",0.0))} else {String::new()};
+                        code.push_str(&format!("runwait(mainui.Show{shown}({}{color}))\n",lua_str(key)));
+                    }
+                }
                 "choice" => {
                     fields(node,&["dialog","options"])?;
                     ensure!(string(node,"dialog","Options")=="Options", "選択肢のダイアログは Options のみ対応しています");
@@ -300,7 +319,7 @@ pub fn output(project: &Project) -> Result<BTreeMap<String, Vec<u8>>> {
     ensure!(language_code(language), "default_language が不正です");
     files.insert(format!("text.{language}.csv"), b"# key,text\n".to_vec());
     files.insert("scenario.json".into(), crate::stable_json(config)?);
-    // Character pictures and texts already use the exported layout.
+    // Character and story pictures and texts already use the exported layout.
     files.extend(project.addon_files.clone());
     Ok(files)
 }

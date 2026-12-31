@@ -470,6 +470,7 @@ runblock(flowcharts.view, "view")
 | CG 画面 (本文付き・結局CG の一覧に記録) | `"cgs": ["<キー>"]`、絵は `cgs/<キー>.png`、本文は `Library/Desc/<キー>` | `runwait(cgpanel.Open("<キー>"))` |
 | 死亡エンディング (奪命譜に記録) | `"deaths": ["<キー>"]`、題名・本文は `Library/Title/<キー>`・`Library/Desc/<キー>` | `luamanager.ChangeScene("GameOver", "<キー>", "")` |
 
+- エディターの制作プロジェクトでは、章の `cg` ノードと `pictures/` を使って同じ Lua を書き出せる ([エディターの使い方](native-editor.md))。
 - イベント CG は元の大きさで表示される。本編のサイズは `ShowPicture` 480x700、`ShowBigPicture` 1920x1080、`ShowItemPicture` 312x300 / 520x520。16:10 の画面では 1920x1080 の全画面 CG の上下に帯が出る (本編の表示処理のまま)。
 - CG 画面の絵は 1100x1080。ゲームの言語が中国語 (日本語化 MOD は簡体字の枠で遊ぶ) のときは、本文が改行ごとに1列の縦書きで絵の左側に重なって並ぶ。本編の CG と同じく、本文は1行15〜20文字程度で改行し、絵の左側を明るい余白にしておく (見本 `cgs/lsa_cg_test.png`)。
 
