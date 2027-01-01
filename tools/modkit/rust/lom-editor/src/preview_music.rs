@@ -6,6 +6,7 @@ use anyhow::{ensure, Context, Result};
 use lom_core::project::Project;
 use serde_json::Value;
 use std::{
+    io::Read,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Instant,
@@ -21,6 +22,81 @@ pub struct Cue {
 struct Preparation {
     child: Child,
     log: tempfile::NamedTempFile,
+    reference: Option<TrackReference>,
+}
+
+// The extractor owns the hashed OGG files. A small, song-named reference lets
+// the editor reopen them without starting the extractor on every seek.
+struct TrackReference {
+    index: PathBuf,
+    sources: serde_json::Value,
+}
+
+impl TrackReference {
+    fn new(cache: &Path, game: &Path, helper: &Path, name: &str) -> Option<Self> {
+        lom_core::package::canonical_archive_name(name).ok()?;
+        if name.contains('/') || name.contains(['*', '?', '"', '<', '>', '|']) {
+            return None;
+        }
+        let data = game.canonicalize().ok()?.join("Mortal_Data");
+        let bank = data.join("StreamingAssets/Audio/GeneratedSoundBanks/Windows");
+        let mut files = vec![
+            bank.join("Music.bnk"),
+            bank.join("SoundbanksInfo.xml"),
+            helper.to_owned(),
+            helper.with_file_name(if cfg!(windows) {
+                "ww2ogg.exe"
+            } else {
+                "ww2ogg"
+            }),
+            helper.with_file_name("packed_codebooks_aoTuV_603.bin"),
+        ];
+        for entry in data.read_dir().ok()? {
+            let path = entry.ok()?.path();
+            let file = path.file_name()?.to_string_lossy();
+            if file.starts_with("sharedassets") && file.ends_with(".assets") {
+                files.push(path);
+            }
+        }
+        files.sort();
+        let mut stamps = Vec::new();
+        for file in files {
+            let metadata = file.metadata().ok()?;
+            stamps.push((file, metadata.len(), metadata.modified().ok()?));
+        }
+        Some(Self {
+            index: cache.join(format!("{name}.json")),
+            sources: serde_json::to_value((name, stamps)).ok()?,
+        })
+    }
+
+    fn lookup(&self) -> Option<PathBuf> {
+        let entry = lom_core::load_json(&self.index).ok()?;
+        if entry["sources"] != self.sources {
+            return None;
+        }
+        let file = entry["file"].as_str()?;
+        let key = file.strip_suffix(".ogg")?;
+        if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let cache = self.index.parent()?;
+        let path = lom_core::package::resolve_confined_file(cache, &cache.join(file)).ok()?;
+        let mut ogg = std::fs::File::open(&path).ok()?;
+        let mut header = [0; 4];
+        ogg.read_exact(&mut header).ok()?;
+        (header == *b"OggS" && ogg.metadata().ok()?.len() == entry["size"].as_u64()?)
+            .then_some(path)
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        let entry = serde_json::json!({
+            "sources": self.sources,
+            "file": path.file_name().and_then(|name| name.to_str()),
+            "size": path.metadata()?.len(),
+        });
+        lom_core::project::atomic_write(&self.index, &serde_json::to_vec_pretty(&entry)?)
+    }
 }
 impl Drop for Preparation {
     fn drop(&mut self) {
@@ -132,28 +208,33 @@ impl Music {
                     tr("请先在设置中选择游戏文件夹，再播放音乐")
                 );
                 let helper = crate::asset_extraction::helper_path()?;
-                std::fs::create_dir_all(cache)?;
-                let log = tempfile::NamedTempFile::new_in(cache)?;
-                let mut command = Command::new(helper);
-                command
-                    .arg("--game-dir")
-                    .arg(game)
-                    .arg("--output-dir")
-                    .arg(cache)
-                    .arg("--music-name")
-                    .arg(&cue.name)
-                    .stdin(Stdio::null())
-                    .stdout(log.reopen()?)
-                    .stderr(Stdio::null());
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    command.creation_flags(0x08000000);
+                let reference = TrackReference::new(cache, game, &helper, &cue.name);
+                self.ready = reference.as_ref().and_then(TrackReference::lookup);
+                if self.ready.is_none() {
+                    std::fs::create_dir_all(cache)?;
+                    let log = tempfile::NamedTempFile::new_in(cache)?;
+                    let mut command = Command::new(helper);
+                    command
+                        .arg("--game-dir")
+                        .arg(game)
+                        .arg("--output-dir")
+                        .arg(cache)
+                        .arg("--music-name")
+                        .arg(&cue.name)
+                        .stdin(Stdio::null())
+                        .stdout(log.reopen()?)
+                        .stderr(Stdio::null());
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        command.creation_flags(0x08000000);
+                    }
+                    self.job = Some(Preparation {
+                        child: command.spawn().context(tr("无法启动素材提取组件"))?,
+                        log,
+                        reference,
+                    });
                 }
-                self.job = Some(Preparation {
-                    child: command.spawn().context(tr("无法启动素材提取组件"))?,
-                    log,
-                });
             }
         }
         if let Some(job) = self.job.as_mut() {
@@ -179,6 +260,10 @@ impl Music {
                 "{}",
                 tr("音乐准备失败")
             );
+            if let Some(reference) = &job.reference {
+                // A read-only cache must still allow playback.
+                let _ = reference.save(&path);
+            }
             self.ready = Some(path);
             self.job = None;
         }
@@ -239,6 +324,44 @@ fn user_audio(project: &Project, name: &str) -> Result<(tempfile::TempDir, PathB
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn named_track_reference_reuses_the_ogg_only_while_sources_match() {
+        let root = tempfile::tempdir().unwrap();
+        let game = root.path().join("game");
+        let bank = game.join("Mortal_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows");
+        let helper = root.path().join("extractor");
+        let cache = root.path().join("cache");
+        std::fs::create_dir_all(&bank).unwrap();
+        std::fs::create_dir_all(&cache).unwrap();
+        for path in [
+            bank.join("Music.bnk"),
+            bank.join("SoundbanksInfo.xml"),
+            helper.clone(),
+            helper.with_file_name(if cfg!(windows) {
+                "ww2ogg.exe"
+            } else {
+                "ww2ogg"
+            }),
+            helper.with_file_name("packed_codebooks_aoTuV_603.bin"),
+            game.join("Mortal_Data/sharedassets2.assets"),
+        ] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        let reference = || TrackReference::new(&cache, &game, &helper, "普通_001").unwrap();
+        let ogg = cache.join(format!("{}.ogg", "a".repeat(64)));
+        std::fs::write(&ogg, b"OggSfixture").unwrap();
+        assert!(reference().lookup().is_none());
+        reference().save(&ogg).unwrap();
+        assert!(cache.join("普通_001.json").is_file());
+        assert_eq!(reference().lookup(), Some(ogg.canonicalize().unwrap()));
+        std::fs::write(&ogg, b"broken").unwrap();
+        assert!(reference().lookup().is_none());
+        std::fs::write(&ogg, b"OggSfixture").unwrap();
+        std::fs::write(bank.join("Music.bnk"), b"updated game").unwrap();
+        assert!(reference().lookup().is_none());
+        assert!(TrackReference::new(&cache, &game, &helper, "../outside").is_none());
+    }
 
     #[test]
     fn user_music_uses_its_own_bytes_and_rejects_missing_or_escaping_files() {
