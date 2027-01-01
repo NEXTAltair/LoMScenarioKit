@@ -398,6 +398,56 @@ pub fn waits_for_click(node: &Value) -> bool {
     matches!(text(node, "type"), "say" | "intro")
 }
 
+/// Only replay writes made along the route actually taken during playback.
+#[derive(Default)]
+pub struct PlaybackFlags {
+    game: BTreeMap<String, f64>,
+    local: std::collections::BTreeSet<String>,
+}
+
+impl PlaybackFlags {
+    pub fn record(&mut self, node: &Value) {
+        let flag = text(node, "flag");
+        if flag.is_empty() {
+            return;
+        }
+        match text(node, "type") {
+            "flag" => {
+                self.local.insert(flag.to_owned());
+            }
+            "game_flag" => match text(node, "op") {
+                "add" => {
+                    if let Some(current) = self.game.get_mut(flag) {
+                        *current += number(node, "value", 0.0);
+                    }
+                }
+                "" | "set" => {
+                    self.game
+                        .insert(flag.to_owned(), number(node, "value", 0.0));
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    pub fn branch_index(&self, story: &Value, index: usize) -> Option<usize> {
+        let nodes = story["nodes"].as_array()?;
+        let node = nodes.get(index)?;
+        let flag = text(node, "flag");
+        let value = match text(node, "source") {
+            "flag_value" => *self.game.get(flag)?,
+            "" | "mod" if self.local.contains(flag) => 1.0,
+            _ => return None,
+        };
+        match lom_core::analysis::branch_target(node, value).ok()? {
+            Some(target) if !target.is_empty() => nodes.iter().position(|n| n["id"] == target),
+            None if index + 1 < nodes.len() => Some(index + 1),
+            _ => None,
+        }
+    }
+}
+
 /// Follow the story graph, never the next row in the editor's list. Even a
 /// one-option choice needs its button, and conditions need a deliberate route.
 pub fn next_index(story: &Value, index: usize) -> Option<usize> {
@@ -437,6 +487,8 @@ pub fn playback_duration(node: &Value) -> f64 {
             .max(0.1)
     } else {
         match text(node, "type") {
+            "flag" | "game_flag" => 0.0,
+            "sound" if node["op"] != "fadeout" => 0.0,
             "music" if node["op"] == "fadeout" => duration(node).max(0.1),
             "show" | "hide" | "move" | "offset" | "rotate" | "wait" | "transition" => {
                 duration(node).max(0.1)
