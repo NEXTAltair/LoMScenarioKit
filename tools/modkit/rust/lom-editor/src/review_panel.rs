@@ -35,6 +35,35 @@ struct Draft {
     text: String,
     reply: Option<String>,
     focus: bool,
+    preediting: bool,
+}
+
+impl Draft {
+    fn handle_ime(&mut self, ui: &egui::Ui, id: egui::Id) {
+        use egui::{Event, ImeEvent};
+
+        if !ui.memory(|memory| memory.has_focus(id)) {
+            self.preediting = false;
+            return;
+        }
+        // egui 0.33 drops commits without preedit away from the start of the field.
+        // https://github.com/emilk/egui/issues/7906
+        ui.input_mut(|input| {
+            for event in &mut input.events {
+                match event {
+                    Event::Ime(ImeEvent::Preedit(text)) => self.preediting = !text.is_empty(),
+                    Event::Ime(ImeEvent::Commit(text)) => {
+                        if !self.preediting {
+                            *event = Event::Text(std::mem::take(text));
+                        }
+                        self.preediting = false;
+                    }
+                    Event::Ime(ImeEvent::Disabled) => self.preediting = false,
+                    _ => {}
+                }
+            }
+        });
+    }
 }
 
 #[derive(Default)]
@@ -152,9 +181,11 @@ impl Panel {
                         }
                     });
                 }
+                let composer_id = ui.id().with("comment");
+                draft.handle_ime(ui, composer_id);
                 let composer = ui.add(
                     egui::TextEdit::multiline(&mut draft.text)
-                        .id(ui.id().with("comment"))
+                        .id(composer_id)
                         .desired_rows(2)
                         .desired_width(f32::INFINITY)
                         .hint_text(tr("评论、建议或回复")),
@@ -547,6 +578,45 @@ mod tests {
     }
 
     #[test]
+    fn comment_accepts_ime_commits_after_existing_text() {
+        use egui::{Event, ImeEvent};
+
+        let mut panel = Panel::default();
+        let mut project = lom_core::scenario_addon::new_project("入力テスト");
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        for (target, inline) in [
+            (Target::new("main", Some("say1")), true),
+            (Target::new("main", None), false),
+        ] {
+            panel.drafts.entry(target.clone()).or_default().focus = true;
+            let mut frame = |events| draw(&ctx, &mut panel, &mut project, &target, inline, events);
+            frame(vec![]);
+            frame(vec![Event::Text("A".into())]);
+            frame(vec![Event::Ime(ImeEvent::Commit("日本語".into()))]);
+            frame(vec![
+                Event::Ime(ImeEvent::Enabled),
+                Event::Ime(ImeEvent::Preedit("へんかん".into())),
+            ]);
+            frame(vec![
+                Event::Ime(ImeEvent::Commit("変換".into())),
+                Event::Ime(ImeEvent::Disabled),
+            ]);
+            let output = frame(vec![]);
+            frame(click(output, &tr("添加评论")));
+            assert_eq!(
+                review::load(&project)
+                    .unwrap()
+                    .comments
+                    .last()
+                    .unwrap()
+                    .text,
+                "A日本語変換"
+            );
+        }
+    }
+
+    #[test]
     fn node_buttons_add_reply_resolve_and_persist_without_changing_story() {
         let mut panel = Panel::default();
         let target = Target::new("main", Some("say1"));
@@ -663,7 +733,7 @@ mod tests {
             Draft {
                 text: "最初の返信".into(),
                 reply: Some(parent.clone()),
-                focus: false,
+                ..Default::default()
             },
         );
         let ctx = egui::Context::default();
