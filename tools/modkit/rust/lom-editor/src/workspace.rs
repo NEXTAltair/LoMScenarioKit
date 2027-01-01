@@ -286,6 +286,7 @@ struct App {
     last_step: Instant,
     preview_elapsed: Option<f64>,
     preview_location: (String, usize),
+    preview_flags: preview::PlaybackFlags,
     tools_report: Value,
     screenshot: Option<PathBuf>,
     frame: usize,
@@ -562,6 +563,7 @@ impl App {
             last_step: Instant::now(),
             preview_elapsed: None,
             preview_location: (String::new(), usize::MAX),
+            preview_flags: Default::default(),
             tools_report: json!({}),
             screenshot,
             frame: 0,
@@ -875,6 +877,7 @@ impl App {
             },
         };
         if current != self.last {
+            self.preview_flags = Default::default();
             self.preview_playing = false;
             self.preview_elapsed = None;
             if current.assets != self.last.assets {
@@ -893,6 +896,7 @@ impl App {
         }
     }
     fn restore(&mut self, s: Snapshot) {
+        self.preview_flags = Default::default();
         self.content_panel.reset();
         self.advanced.reset();
         self.project.stories = s.stories;
@@ -1020,6 +1024,7 @@ impl App {
         self.asset_import_dialog = None;
         self.audio.stop();
         self.music.reset();
+        self.preview_flags = Default::default();
         self.preview_playing = false;
         self.preview_elapsed = None;
         self.remember_source();
@@ -2550,6 +2555,7 @@ impl App {
         let location = (self.current.clone(), self.selected);
         if self.preview_location != location {
             self.music.reset();
+            self.preview_flags = Default::default();
             self.preview_location = location;
             self.preview_playing = false;
             self.preview_elapsed = None;
@@ -2567,6 +2573,7 @@ impl App {
         self.preview_playing = true;
     }
     fn preview_action(&mut self, action: preview::Action) {
+        self.sync_preview_selection();
         let story = self.story();
         let target = match action {
             preview::Action::Advance => preview::next_index(&story, self.selected),
@@ -2582,14 +2589,18 @@ impl App {
             }
         };
         if let Some(index) = target {
-            self.selected = index;
-            // A playback step preserves the current BGM. Selecting a row in the
-            // editor still pauses and reconstructs the preview via sync above.
-            self.preview_location = (self.current.clone(), index);
-            self.preview_elapsed = Some(0.0);
-            self.last_step = Instant::now();
-            self.preview_playing = true;
+            self.advance_preview(&story, index);
         }
+    }
+    fn advance_preview(&mut self, story: &Value, index: usize) {
+        self.preview_flags.record(&story["nodes"][self.selected]);
+        self.selected = index;
+        // A playback step preserves the current BGM. Selecting a row in the
+        // editor still pauses and reconstructs the preview via sync above.
+        self.preview_location = (self.current.clone(), index);
+        self.preview_elapsed = Some(0.0);
+        self.last_step = Instant::now();
+        self.preview_playing = true;
     }
     fn tick_preview(&mut self, waiting_for_music: bool) {
         if !self.preview_playing {
@@ -2606,12 +2617,18 @@ impl App {
         if preview::waits_for_click(node) || node["type"] == "choice" {
             return;
         }
+        if node["type"] == "branch" {
+            if let Some(index) = self.preview_flags.branch_index(&story, self.selected) {
+                self.advance_preview(&story, index);
+                return;
+            }
+        }
         if preview::branching(node) {
             self.pause_preview();
             self.status = tr("条件分岔需要确认，请在左侧选择要预览的后续步骤");
         } else if self.last_step.elapsed().as_secs_f64() >= preview::playback_duration(node) {
-            if preview::next_index(&story, self.selected).is_some() {
-                self.preview_action(preview::Action::Advance);
+            if let Some(index) = preview::next_index(&story, self.selected) {
+                self.advance_preview(&story, index);
             } else {
                 self.pause_preview();
             }
@@ -6550,6 +6567,64 @@ mod application_regression_tests {
         app.tick_preview(false);
         assert_eq!(app.selected, 3);
         assert!(snapshot(&app.project) == original);
+    }
+    #[test]
+    fn preview_click_follows_the_flag_written_by_each_choice() {
+        let story: Value = serde_json::from_str(include_str!(
+            "../../../samples/scenario-addon/story/lsa_demo_main.json"
+        ))
+        .unwrap();
+        let mut app = preview_app(story["nodes"].clone());
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        for (label, expected) in [("少し休む", "rest_text"), ("稽古をする", "train_text")]
+        {
+            app.selected = 2;
+            let mut frame = |events| {
+                ctx.run(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| app.right(ctx),
+                )
+            };
+            frame(vec![]);
+            let output = frame(vec![]);
+            frame(vec![click_named_option(&output, label)]);
+            app.tick_preview(false);
+            assert_eq!(app.story()["nodes"][app.selected]["id"], "branch1");
+            app.tick_preview(false);
+            assert_eq!(app.story()["nodes"][app.selected]["id"], expected);
+            assert!(app.preview_playing);
+        }
+        // Jumping directly to the condition must not reuse the previous route.
+        app.selected = 5;
+        app.sync_preview_selection();
+        app.resume_preview();
+        app.tick_preview(false);
+        assert_eq!(app.story()["nodes"][app.selected]["id"], "branch1");
+        assert!(!app.preview_playing);
+    }
+    #[test]
+    fn preview_undo_forgets_flags_even_when_the_selected_branch_stays_put() {
+        let mut app = preview_app(json!([
+            {"id":"set","type":"game_flag","flag":"route","value":1},
+            {"id":"branch","type":"branch","source":"flag_value","flag":"route",
+             "cases":[{"op":"==","value":2,"goto":"answer"}]},
+            {"id":"answer","type":"say","text":"Answer"}
+        ]));
+        app.flush();
+        app.project.stories.get_mut("main").unwrap()["nodes"][0]["value"] = json!(2);
+        app.track();
+        app.resume_preview();
+        app.tick_preview(false);
+        assert_eq!(app.selected, 1);
+        app.undo();
+        assert_eq!(app.story()["nodes"][0]["value"], 1);
+        app.tick_preview(false);
+        assert_eq!(app.selected, 1);
+        assert!(!app.preview_playing);
     }
     #[test]
     fn preview_choices_require_a_button_and_continue_once_on_the_selected_route() {

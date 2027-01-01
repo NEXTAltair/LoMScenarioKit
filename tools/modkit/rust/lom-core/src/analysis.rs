@@ -434,6 +434,32 @@ fn truth(value: &Value) -> bool {
         Value::Object(o) => !o.is_empty(),
     }
 }
+/// Return the first matching case. The caller handles the fall-through route.
+pub fn branch_target(node: &Value, value: f64) -> Result<Option<&str>> {
+    let numeric = matches!(text(node, "source"), "stat" | "flag_value");
+    for case in node["cases"].as_array().into_iter().flatten() {
+        let expected = case["value"].as_f64().context("case.value 不是数值")?;
+        let op = if numeric {
+            case["op"].as_str().unwrap_or(">=")
+        } else {
+            "=="
+        };
+        let matched = match op {
+            ">=" => value >= expected,
+            ">" => value > expected,
+            "<=" => value <= expected,
+            "<" => value < expected,
+            "==" | "=" => value == expected,
+            "!=" | "~=" => value != expected,
+            _ => false,
+        };
+        if matched {
+            return Ok(Some(text(case, "goto")));
+        }
+    }
+    Ok(None)
+}
+
 pub fn run_story_tests(stories: &BTreeMap<String, Value>, cases: &Value) -> Result<Value> {
     let cases = cases.as_array().context("测试定义必须为数组")?;
     let mut names = BTreeSet::new();
@@ -584,26 +610,8 @@ pub fn run_story_tests(stories: &BTreeMap<String, Value>, cases: &Value) -> Resu
                                 value.as_f64().context("分支变量不是数值")?
                             }
                         };
-                        for case in n["cases"].as_array().into_iter().flatten() {
-                            let expect = case["value"].as_f64().context("case.value 不是数值")?;
-                            let op = if ["stat", "flag_value"].contains(&source) {
-                                case["op"].as_str().unwrap_or(">=")
-                            } else {
-                                "=="
-                            };
-                            let matched = match op {
-                                ">=" => val >= expect,
-                                ">" => val > expect,
-                                "<=" => val <= expect,
-                                "<" => val < expect,
-                                "==" | "=" => val == expect,
-                                "!=" => val != expect,
-                                _ => false,
-                            };
-                            if matched {
-                                next = text(case, "goto").into();
-                                break;
-                            }
+                        if let Some(target) = branch_target(n, val)? {
+                            next = target.into();
                         }
                     }
                     "choice" => {
