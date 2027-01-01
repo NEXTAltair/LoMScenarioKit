@@ -407,6 +407,11 @@ pub struct PlaybackFlags {
 
 impl PlaybackFlags {
     pub fn record(&mut self, node: &Value) {
+        // Raw Lua can change any flag, including flags absent from the node fields.
+        if node["type"] == "raw" {
+            *self = Self::default();
+            return;
+        }
         let flag = text(node, "flag");
         if flag.is_empty() {
             return;
@@ -446,6 +451,16 @@ impl PlaybackFlags {
             _ => None,
         }
     }
+}
+
+#[test]
+fn raw_lua_invalidates_preview_flags() {
+    let mut flags = PlaybackFlags::default();
+    flags.record(&json!({"type":"flag","flag":"x"}));
+    flags.record(&json!({"type":"game_flag","flag":"y","value":1}));
+    flags.record(&json!({"type":"raw","code":"modflags.x = nil"}));
+    assert!(flags.local.is_empty());
+    assert!(flags.game.is_empty());
 }
 
 /// Follow the story graph, never the next row in the editor's list. Even a
