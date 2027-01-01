@@ -896,6 +896,7 @@ impl App {
         }
     }
     fn restore(&mut self, s: Snapshot) {
+        self.preview_flags = Default::default();
         self.content_panel.reset();
         self.advanced.reset();
         self.project.stories = s.stories;
@@ -6603,6 +6604,26 @@ mod application_regression_tests {
         app.resume_preview();
         app.tick_preview(false);
         assert_eq!(app.story()["nodes"][app.selected]["id"], "branch1");
+        assert!(!app.preview_playing);
+    }
+    #[test]
+    fn preview_undo_forgets_flags_even_when_the_selected_branch_stays_put() {
+        let mut app = preview_app(json!([
+            {"id":"set","type":"game_flag","flag":"route","value":1},
+            {"id":"branch","type":"branch","source":"flag_value","flag":"route",
+             "cases":[{"op":"==","value":2,"goto":"answer"}]},
+            {"id":"answer","type":"say","text":"Answer"}
+        ]));
+        app.flush();
+        app.project.stories.get_mut("main").unwrap()["nodes"][0]["value"] = json!(2);
+        app.track();
+        app.resume_preview();
+        app.tick_preview(false);
+        assert_eq!(app.selected, 1);
+        app.undo();
+        assert_eq!(app.story()["nodes"][0]["value"], 1);
+        app.tick_preview(false);
+        assert_eq!(app.selected, 1);
         assert!(!app.preview_playing);
     }
     #[test]
