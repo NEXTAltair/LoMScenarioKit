@@ -2602,16 +2602,47 @@ impl App {
         self.last_step = Instant::now();
         self.preview_playing = true;
     }
+    fn update_preview(&mut self) {
+        self.sync_preview_selection();
+        let music_story = self.story();
+        let cue = preview::music_cue(
+            &music_story,
+            music_story["nodes"][self.selected]["id"]
+                .as_str()
+                .unwrap_or(""),
+        );
+        let waiting_for_music = match self.music.sync(
+            cue,
+            self.preview_playing,
+            &self.project,
+            self.tools_panel.game_folder(),
+            &user_root().join("rust/preview-music"),
+            self.last_step.elapsed().as_secs_f64(),
+        ) {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                self.status = format!("{error:#}");
+                false
+            }
+        };
+        self.tick_preview(waiting_for_music);
+    }
     fn tick_preview(&mut self, waiting_for_music: bool) {
         if !self.preview_playing {
             return;
         }
-        if waiting_for_music {
+        let story = self.story();
+        let node = &story["nodes"][self.selected];
+        // Only a step that starts music should wait for it. When starting
+        // midway through a story, inherited BGM can load in the background.
+        if waiting_for_music
+            && lom_core::parallel::actions(node)
+                .iter()
+                .any(|action| action["type"] == "music")
+        {
             self.last_step = Instant::now();
             return;
         }
-        let story = self.story();
-        let node = &story["nodes"][self.selected];
         // Input waits are still active playback: keep music running while the
         // reader takes their time, including at a choice with a single target.
         if preview::waits_for_click(node) || node["type"] == "choice" {
@@ -4520,31 +4551,7 @@ impl eframe::App for App {
         if self.frame == 1 && self.screenshot.is_none() {
             self.remember_source();
         }
-        self.sync_preview_selection();
-        let music_story = self.story();
-        let cue = preview::music_cue(
-            &music_story,
-            music_story["nodes"][self.selected]["id"]
-                .as_str()
-                .unwrap_or(""),
-        );
-        let waiting_for_music = match self.music.sync(
-            cue,
-            self.preview_playing,
-            &self.project,
-            self.tools_panel.game_folder(),
-            &user_root().join("rust/preview-music"),
-            self.last_step.elapsed().as_secs_f64(),
-        ) {
-            Ok(waiting) => waiting,
-            Err(error) => {
-                self.error = Some(format!("{error:#}"));
-                self.preview_playing = false;
-                self.preview_elapsed = Some(self.last_step.elapsed().as_secs_f64());
-                false
-            }
-        };
-        self.tick_preview(waiting_for_music);
+        self.update_preview();
         self.toolbar(ctx);
         egui::TopBottomPanel::bottom("status")
             .frame(surface(false))
@@ -6660,7 +6667,39 @@ mod application_regression_tests {
         assert!(!app.preview_playing);
     }
     #[test]
-    fn preview_effects_keep_their_timing_across_pause_and_music_preparation() {
+    fn preview_choice_continues_while_inherited_music_is_preparing() {
+        let mut app = preview_app(json!([
+            {"id":"bgm","type":"music","op":"play","name":"user:missing"},
+            {"id":"choice","type":"choice","options":[{"text":"Help","goto":"move"}]},
+            {"id":"move","type":"move","character":"player","duration":0.25},
+            {"id":"reply","type":"say","text":"Here"}
+        ]));
+        app.selected = 1;
+        app.preview_action(preview::Action::Choose("move".into()));
+        app.last_step = Instant::now() - Duration::from_secs(1);
+        app.tick_preview(true);
+        assert_eq!(app.selected, 3);
+        assert!(app.preview_playing);
+    }
+    #[test]
+    fn preview_waits_at_the_music_step_but_continues_if_preparation_fails() {
+        let mut app = preview_app(json!([
+            {"id":"bgm","type":"music","op":"play","name":"user:missing"},
+            {"id":"reply","type":"say","text":"Here"}
+        ]));
+        app.resume_preview();
+        app.last_step = Instant::now() - Duration::from_secs(5);
+        app.tick_preview(true);
+        assert_eq!(app.selected, 0);
+        assert!(app.last_step.elapsed().as_secs_f64() < 1.0);
+        app.last_step = Instant::now() - Duration::from_secs(5);
+        app.update_preview();
+        assert_eq!(app.selected, 1);
+        assert!(app.preview_playing);
+        assert!(app.error.is_none());
+    }
+    #[test]
+    fn preview_effects_keep_their_timing_across_pause() {
         let mut app = preview_app(json!([
             {"id":"enter","type":"show","character":"player","fadeDuration":4.0},
             {"id":"talk","type":"say","text":"Ready"},
@@ -6677,10 +6716,6 @@ mod application_regression_tests {
         assert_eq!(app.selected, 0);
         app.resume_preview();
         assert!(app.last_step.elapsed().as_secs_f64() < 3.0);
-        app.last_step = Instant::now() - Duration::from_secs(5);
-        app.tick_preview(true);
-        assert_eq!(app.selected, 0);
-        assert!(app.last_step.elapsed().as_secs_f64() < 1.0);
         app.last_step = Instant::now() - Duration::from_secs(5);
         app.tick_preview(false);
         assert_eq!(app.selected, 1);
