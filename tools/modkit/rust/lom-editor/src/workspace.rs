@@ -5101,6 +5101,90 @@ mod application_regression_tests {
         }
     }
 
+    #[test]
+    #[cfg(unix)]
+    fn sounds_play_over_the_bgm_and_stop_with_a_chapter_change_or_exit() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let program = temp.path().join("player");
+        std::fs::write(
+            &program,
+            "#!/bin/sh\necho \"$$\" >> \"$0.log\"\nexec sleep 60\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let settle = || std::thread::sleep(Duration::from_millis(40));
+        let pids = || -> Vec<String> {
+            std::fs::read_to_string(program.with_extension("log"))
+                .unwrap()
+                .lines()
+                .map(Into::into)
+                .collect()
+        };
+        let alive = |pid: &String| {
+            std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        let track = temp.path().join("bgm.ogg");
+        std::fs::write(&track, "fixture").unwrap();
+        let bgm = crate::preview_music::Cue {
+            name: "bgm".into(),
+            origin: "music".into(),
+            fade: None,
+        };
+        let cue = crate::preview_sound::Cue {
+            effects: vec!["hit".into()],
+            ambience: Some("rain".into()),
+            fade: None,
+        };
+        let start = |app: &mut App| {
+            std::fs::write(program.with_extension("log"), "").unwrap();
+            app.music =
+                crate::preview_music::Music::stand_in(bgm.clone(), track.clone(), program.clone());
+            app.sounds = crate::preview_sound::Sounds::stand_in(temp.path(), program.clone());
+            app.music
+                .sync(
+                    Some(bgm.clone()),
+                    true,
+                    &app.project,
+                    Path::new(""),
+                    temp.path(),
+                    0.0,
+                )
+                .unwrap();
+            settle();
+            app.sounds
+                .sync(cue.clone(), 1, true, temp.path(), temp.path(), 0.0)
+                .unwrap();
+            settle();
+            let pids = pids();
+            assert_eq!(pids.len(), 3);
+            assert!(pids.iter().all(alive) && app.music.playing());
+            pids
+        };
+
+        let mut app = app();
+        app.sync_preview_selection();
+        let running = start(&mut app);
+        // Pausing the effects and ambience leaves the BGM process alone.
+        app.sounds.pause();
+        assert!(alive(&running[0]));
+        assert!(!running[1..].iter().any(alive));
+
+        let running = start(&mut app);
+        app.current = "another_chapter".into();
+        app.sync_preview_selection();
+        assert!(!running.iter().any(alive));
+
+        let running = start(&mut app);
+        drop(app);
+        assert!(!running.iter().any(alive));
+    }
+
     fn key_event(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
         egui::Event::Key {
             key,

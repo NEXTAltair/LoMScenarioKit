@@ -332,6 +332,31 @@ impl Sounds {
 }
 
 #[cfg(all(test, unix))]
+impl Sounds {
+    /// Prepared effect `hit` and ambience `rain`, played by a stand-in for FFplay.
+    pub(crate) fn stand_in(folder: &Path, program: PathBuf) -> Self {
+        let mut sounds = Self {
+            game: folder.into(),
+            test_program: Some(program),
+            ..Self::default()
+        };
+        for (kind, name) in [("sound", "hit"), ("env", "rain")] {
+            let file = folder.join(format!("{name}.wav"));
+            std::fs::write(&file, "fixture").unwrap();
+            let choice = Choice {
+                file,
+                rate: 16000.0,
+                weight: 1.0,
+                volume: [-2.0, -2.0],
+                pitch: [1200.0, 1200.0],
+            };
+            sounds.known.insert((kind, name.into()), Some(vec![choice]));
+        }
+        sounds
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::{os::unix::fs::PermissionsExt, process::Command, time::Duration};
@@ -351,23 +376,7 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let mut sounds = Sounds {
-            game: temp.path().into(),
-            test_program: Some(program),
-            ..Sounds::default()
-        };
-        for (kind, name) in [("sound", "hit"), ("env", "rain")] {
-            let file = temp.path().join(format!("{name}.wav"));
-            std::fs::write(&file, "fixture").unwrap();
-            let choice = Choice {
-                file,
-                rate: 16000.0,
-                weight: 1.0,
-                volume: [-2.0, -2.0],
-                pitch: [1200.0, 1200.0],
-            };
-            sounds.known.insert((kind, name.into()), Some(vec![choice]));
-        }
+        let sounds = Sounds::stand_in(temp.path(), program);
         Fixture { temp, sounds }
     }
 
