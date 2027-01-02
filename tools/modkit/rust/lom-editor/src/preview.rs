@@ -527,7 +527,10 @@ pub fn playback_duration(node: &Value) -> f64 {
             "show" => number(action, "fadeDuration", 0.0).max(number(action, "moveDuration", 0.0)),
             "hide" => number(action, "fadeDuration", 0.0),
             "move" => number(action, "duration", 1.0),
-            "offset" | "rotate" | "shock" => number(action, "duration", 0.0),
+            "offset" | "rotate" => number(action, "duration", 0.0),
+            "shock" => number(action, "duration", 0.5),
+            "char_shake" => number(action, "duration", 1.0),
+            "shake" => 1.0,
             "wait" => number(action, "seconds", 0.0),
             "transition" => PREVIEW_TRANSITION_SECONDS,
             "background" | "custom_cg" | "overlay" => number(action, "fade", 0.0),
@@ -548,9 +551,8 @@ pub fn playback_duration(node: &Value) -> f64 {
             "flag" | "game_flag" => 0.0,
             "sound" if node["op"] != "fadeout" => 0.0,
             "music" | "sound" if node["op"] == "fadeout" => duration(node).max(0.1),
-            "show" | "hide" | "move" | "offset" | "rotate" | "wait" | "transition" => {
-                duration(node).max(0.1)
-            }
+            "show" | "hide" | "move" | "offset" | "rotate" | "wait" | "transition" | "shake"
+            | "shock" | "char_shake" => duration(node).max(0.1),
             _ => 1.8,
         }
     }
@@ -779,6 +781,64 @@ mod playback_regression_tests {
     }
 
     #[test]
+    fn stage_effects_move_what_the_game_moves_while_they_play() {
+        let story = json!({"start":"show","nodes":[
+            {"id":"show","type":"show","character":"player"},
+            {"id":"shake","type":"shake"},
+            {"id":"shock","type":"shock","character":"player","duration":1.0},
+            {"id":"offset","type":"offset","character":"player","x":100,"y":50,"duration":1.0},
+            {"id":"rotate","type":"rotate","character":"player","angle":90,"duration":1.0},
+            {"id":"jitter","type":"char_shake","character":"player","duration":1.0,"angle":30,"vibrato":30},
+            {"id":"effect","type":"effect","name":"Hit_001"}
+        ]});
+        let positions = json!({});
+        let frame = |target, elapsed| simulate_frame(&story, target, elapsed, &positions);
+        let actor = |state: &Value, key| number(&state["actors"]["player"], key, 0.0);
+        let shaking = frame("shake", 0.2);
+        assert!(shaking["shake"][0].as_f64().unwrap().abs() <= 100.0);
+        assert_ne!(shaking["shake"], json!([0.0, 0.0]));
+        assert_eq!(actor(&shaking, "offset_x"), 0.0);
+        assert_eq!(frame("shake", 1.0)["shake"], json!([0.0, 0.0]));
+
+        let shock = frame("shock", 0.2);
+        assert_ne!(actor(&shock, "offset_x"), 0.0);
+        assert!(actor(&shock, "offset_x").abs() <= 20.0);
+        assert_eq!(actor(&frame("shock", 1.0), "offset_x"), 0.0);
+
+        assert_eq!(actor(&frame("offset", 0.5), "offset_x"), 50.0);
+        assert_eq!(actor(&frame("rotate", 0.5), "rotation"), 45.0);
+
+        let jitter = frame("jitter", 0.2);
+        assert_ne!(actor(&jitter, "rotation"), 90.0);
+        assert!((actor(&jitter, "rotation") - 90.0).abs() <= 30.0);
+        assert_eq!(actor(&jitter, "offset_x"), 100.0);
+        assert_eq!(actor(&frame("jitter", 1.0), "rotation"), 90.0);
+
+        for (index, seconds) in [(1, 1.0), (2, 1.0), (5, 1.0)] {
+            assert_eq!(playback_duration(&story["nodes"][index]), seconds);
+        }
+
+        // The effect is a labelled marker on the stage.
+        let project = Project::new();
+        let context = egui::Context::default();
+        let mut preview = Preview::new(Path::new("/not-a-repository"));
+        let mut painted = String::new();
+        for (index, _) in story["nodes"].as_array().unwrap().iter().enumerate() {
+            let output = context.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    preview.show(ui, &project, &story, index, Some(0.2));
+                });
+            });
+            for clipped in output.shapes {
+                if let egui::Shape::Text(text) = clipped.shape {
+                    painted.push_str(text.galley.text());
+                }
+            }
+        }
+        assert_eq!(painted.matches("✦ Hit_001").count(), 1, "{painted}");
+    }
+
+    #[test]
     fn music_follows_reachable_steps_and_stops_after_fade_or_end() {
         let story = json!({"start":"music","nodes":[
             {"id":"music","type":"music","name":"主題_001"},
@@ -853,6 +913,10 @@ fn simulate_frame(story: &Value, target: &str, elapsed: f64, positions: &Value) 
             state["blackout"]["amount"] = (from + (to - from) * progress).into();
             continue;
         }
+        // Only the background camera moves: 1 world unit for 1 second.
+        if action["type"] == "shake" {
+            state["shake"] = json!([0, 1].map(|axis| shaking(elapsed, 1.0, 30.0, axis) * 100.0));
+        }
         let cid = text(action, "character");
         if cid.is_empty() {
             continue;
@@ -889,6 +953,23 @@ fn simulate_frame(story: &Value, target: &str, elapsed: f64, positions: &Value) 
                 state["actors"][cid]["preview_x"] = (from.0 + (to.0 - from.0) * p).into();
                 state["actors"][cid]["preview_feet"] = (from.1 + (to.1 - from.1) * p).into();
             }
+            "shock" | "char_shake" if old.is_object() => {
+                let shock = action["type"] == "shock";
+                let seconds = number(action, "duration", if shock { 0.5 } else { 1.0 });
+                let actor = &mut state["actors"][cid];
+                if shock {
+                    // iTween ShakePosition: 0.2 world units, fading out.
+                    for (axis, field) in ["offset_x", "offset_y"].into_iter().enumerate() {
+                        let jitter = shaking(elapsed, seconds, 30.0, axis) * 20.0;
+                        actor[field] = (number(actor, field, 0.0) + jitter).into();
+                    }
+                } else {
+                    // DOShakeRotation around the feet.
+                    let jitter = shaking(elapsed, seconds, number(action, "vibrato", 30.0), 0)
+                        * number(action, "angle", 30.0);
+                    actor["rotation"] = (number(actor, "rotation", 0.0) + jitter).into();
+                }
+            }
             "offset" | "rotate" if old.is_object() => {
                 let p = progress(number(action, "duration", 0.0));
                 let fields: &[&str] = if action["type"] == "rotate" {
@@ -906,6 +987,17 @@ fn simulate_frame(story: &Value, target: &str, elapsed: f64, positions: &Value) 
         }
     }
     state
+}
+
+/// A repeatable jitter in -1..1 that changes `rate` times a second and fades
+/// out over `seconds`.
+fn shaking(elapsed: f64, seconds: f64, rate: f64, axis: usize) -> f64 {
+    if seconds <= 0.0 || elapsed >= seconds {
+        return 0.0;
+    }
+    let step = (elapsed.max(0.0) * rate).floor();
+    let noise = ((step * 12.9898 + (axis as f64 + 1.0) * 78.233).sin() * 43758.5453).fract();
+    noise * (1.0 - elapsed.max(0.0) / seconds)
 }
 
 /// ゲームは立ち位置の枠 (1920x1080 の Canvas 上、下辺中央が足元) に、立ち絵を縦横比を保って
@@ -1294,7 +1386,12 @@ impl Preview {
             .or_else(|| state["view"].as_str())
             .unwrap_or("");
         if let Some((tex, _)) = self.texture(&ctx, p, bg, false, "") {
-            painter.image(tex.id(), rect, uv(), Color32::WHITE);
+            let shake = &state["shake"];
+            let moved = Vec2::new(
+                shake[0].as_f64().unwrap_or(0.0) as f32,
+                -shake[1].as_f64().unwrap_or(0.0) as f32,
+            ) * (rect.width() / 1920.0);
+            painter.image(tex.id(), rect.translate(moved), uv(), Color32::WHITE);
         } else {
             painter.text(
                 rect.center(),
@@ -1399,6 +1496,12 @@ impl Preview {
         for kind in ["picture", "item"] {
             if let Some(n) = state["cg"].get(kind) {
                 self.story_picture(&ctx, &painter, p, n, rect);
+            }
+        }
+        for action in lom_core::parallel::actions(node) {
+            // The VFX images are not extracted: mark where and what plays.
+            if action["type"] == "effect" && action["play"] != false {
+                effect_marker(&painter, action, rect);
             }
         }
         let stage = game_ui::Stage {
@@ -1855,6 +1958,26 @@ impl Preview {
 fn fitted(size: Vec2, area: Rect) -> Rect {
     let scale = (area.width() / size.x).min(area.height() / size.y);
     Rect::from_center_size(area.center(), size * scale)
+}
+/// SetupEffect takes world coordinates: the screen centre is 0, y points up and
+/// one unit is 100 px of the 1920x1080 screen.
+fn effect_marker(painter: &egui::Painter, node: &Value, rect: Rect) {
+    let scale = rect.width() / 1920.0;
+    let centre = rect.center()
+        + Vec2::new(
+            number(node, "x", 0.0) as f32,
+            -number(node, "y", 0.0) as f32,
+        ) * 100.0
+            * scale;
+    let colour = Color32::from_rgb(255, 214, 90);
+    painter.circle_stroke(centre, 60.0 * scale, egui::Stroke::new(2.0_f32, colour));
+    painter.text(
+        centre,
+        egui::Align2::CENTER_CENTER,
+        format!("✦ {}", text(node, "name")),
+        FontId::proportional(13.0),
+        colour,
+    );
 }
 fn uv() -> Rect {
     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))

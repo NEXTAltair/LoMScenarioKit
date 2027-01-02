@@ -135,6 +135,8 @@
         "dialog": "idstr"
       }
     },
+    "shake": {"required": {}, "optional": {}},
+    "char_shake": {"required": {"character": "str"}, "optional": {"duration": "num", "angle": "num", "vibrato": "num"}},
     "shock": {
       "required": {
         "character": "str"

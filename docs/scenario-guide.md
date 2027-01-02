@@ -523,6 +523,7 @@ runblock(flowcharts.view, "view")
 | 種類 | 置き場所・定義 | Lua (本編と同じ書き方) |
 |---|---|---|
 | イベント CG (会話中の絵) | `pictures/<キー>.png` | `runwait(mainui.ShowPicture("<キー>"))` → `runwait(mainui.HidePicture())`。全画面は `ShowBigPicture("<キー>", 1)`/`HideBigPicture()` (2つ目の値は絵の後ろの色で、0 が白、1 が黒、2 が透明。省略すると話がそこで止まる)、アイテムの絵は `ShowItemPicture`/`HideItemPicture` |
+| 画面・立ち絵の演出 | 公式の API をそのまま使う | `runblock(flowcharts.common, "shake")` / `"shock"` (`ShockPosition` に立ち絵の `State.holder.gameObject` を入れる)、`effects.SetupEffect`、`characters.MoveOffsetCoroutine`・`Rotate`・`Shake`。エディターの演出ノードが同じ Lua を書き出す ([エディターの使い方](native-editor.md)) |
 | CG 画面 (本文付き・結局CG の一覧に記録) | `"cgs": ["<キー>"]`、絵は `cgs/<キー>.png`、本文は `Library/Desc/<キー>` | `runwait(cgpanel.Open("<キー>"))` |
 | 死亡エンディング (奪命譜に記録) | `"deaths": ["<キー>"]`、題名・本文は `Library/Title/<キー>`・`Library/Desc/<キー>` | `luamanager.ChangeScene("GameOver", "<キー>", "")` |
 

@@ -521,8 +521,19 @@ fn add_user_content(
                 refs.push(("voice", "audio", None));
             }
             if [
-                "show", "move", "face", "hide", "focus", "offset", "say", "shock", "dim", "rotate",
-                "intro", "combat",
+                "show",
+                "move",
+                "face",
+                "hide",
+                "focus",
+                "offset",
+                "say",
+                "shock",
+                "dim",
+                "rotate",
+                "char_shake",
+                "intro",
+                "combat",
             ]
             .contains(&kind)
             {

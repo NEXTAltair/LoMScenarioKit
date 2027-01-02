@@ -343,13 +343,26 @@ GUIが保存済みなら、CLIの更新を約2秒ごとに取り込みます。G
 
 ### 書き出せるノードと制限
 
-対応ノードは `scene`, `show`, `hide`, `move`, `face`, `focus`, `say`, `cg`, `choice`, `wait`, `game_flag`, `branch`, `music`, `sound`, `intro`, `end` です。`say` はcharacter/narrative/center、`choice` はOptions、`branch` はflag_value/conditionに対応します。次の章への移動も変換します。
+対応ノードは `scene`, `show`, `hide`, `move`, `face`, `focus`, `say`, `cg`, `choice`, `wait`, `game_flag`, `branch`, `music`, `sound`, `shake`, `shock`, `effect`, `offset`, `rotate`, `char_shake`, `intro`, `end` です。`say` はcharacter/narrative/center、`choice` はOptions、`branch` はflag_value/conditionに対応します。次の章への移動も変換します。
 
 `cg` (イベント挿絵) は `kind` が `picture`・`item`・`big` のものに対応し、`map`・`family`・`title` は拒否します。`action` は `show` / `hide` で、`hide` は同じ章の中で同じ `kind` の `show` の後に置きます。`key` には本編の挿絵のキー (`moneybag_001` など) か、制作フォルダの `pictures/<キー>.png` の名前を指定します。`big` の `color` は絵の後ろの色です (0 が白、1 が黒、2 が透明。省略時は 0)。Lua とサイズは[シナリオ制作ガイド](scenario-guide.md)のイベント CG を参照してください。
 
 舞台プレビューは、立ち絵を残したまま挿絵を表示し、`hide` で消します。公式の挿絵も `pictures/<キー>.png` も、ゲームと同じように、縦横比を保って種類ごとの枠に収めます (1920x1080 の画面で、`picture` は本の左ページの 400x588、`item` は中央の 400x400、`big` は全画面)。`picture` と `item` は枠の絵の上に立ち絵より手前で重ね、`big` は立ち絵より奥に置きます。
 
 公式の挿絵は、抽出した素材庫から読みます。挿絵の抽出に対応する前に作った素材庫や、素材庫に無いキーは、キー名を書いた枠を代わりに表示します。もう一度抽出してください。本の右ページの題字、アイテムの印章、フェードと移動は再現していません。
+
+演出のノードは、本編の Lua API をそのまま呼びます。`character` には公式か追加キャラのIDを指定します。
+
+| ノード | 項目 (省略時) | 本編の動き | プレビュー |
+|---|---|---|---|
+| `shake` 画面の揺れ | なし | 背景を映すカメラを約1秒揺らす。立ち絵と会話枠は動かず、次のステップは揺れを待たない | 背景を揺らす |
+| `shock` 人物の震え | `character`、`duration` (0.5) | 指定した立ち絵を小刻みに揺らし、その秒数だけ待つ | 同じ |
+| `char_shake` 立ち絵の振動 | `character`、`duration` (1)、`angle` (30)、`vibrato` (30) | 足元を中心に ±`angle` 度で振れる。`vibrato` は振動の細かさ。その秒数だけ待つ | 同じ |
+| `offset` 相対移動 | `character`、`x`、`y`、`duration` | 今の位置から移動して待つ。1920x1080 基準の px で、`x` は右、`y` は上が正 | 同じ |
+| `rotate` 回転 | `character`、`angle`、`duration` | 足元を中心に `angle` 度へ傾ける (正は反時計回り)。その秒数だけ待つ | 同じ |
+| `effect` VFX | `name`、`x` (0)、`y` (0)、`a` (1)、`b` (1)、`c` (1)、`play` (true) | `x`・`y` は画面中央が 0 で上が正、1 が 100px。`a`・`b` は横と縦の拡大率、`c` は 1 で同じ名前の演出を使い回す。`play: false` は停止。次のステップは待たない | 位置と名前の印を出す (VFXの絵は再現しない) |
+
+揺れ方の乱数やゲーム側の補間はプレビューと一致しません。
 
 MortalModHostの `user:` 素材、ボイス、専用ノードや未対応のフィールドがあると、章・ノードを示して書き出しを止めます。Addon向けの新規ノード一覧には対応する種別を表示します。フォームには互換形式の項目もあるため、詳細な対応は検査結果で確認してください。`characters/`・`pictures/` 以外の画像・音声などのAddon素材は、[シナリオ制作ガイド](scenario-guide.md)の形式で書き出し先に追加します。
 

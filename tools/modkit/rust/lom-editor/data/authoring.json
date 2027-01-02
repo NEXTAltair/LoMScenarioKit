@@ -14,6 +14,8 @@
     "offset": "人物位移",
     "say": "对白",
     "choice": "选项分支",
+    "shake": "画面震动",
+    "char_shake": "人物抖动",
     "shock": "人物震动",
     "mask": "独白遮罩",
     "intro": "人物介绍卡",
@@ -83,6 +85,8 @@
         "offset",
         "say",
         "choice",
+        "shake",
+        "char_shake",
         "shock",
         "mask",
         "intro",
@@ -1238,6 +1242,19 @@
           "menu_dialog",
           true
         ]
+      ]
+    },
+    "shake": {
+      "label": "画面震动",
+      "fields": []
+    },
+    "char_shake": {
+      "label": "人物抖动",
+      "fields": [
+        ["character", "人物", "character", false],
+        ["duration", "时长（秒）", "float", true],
+        ["angle", "角度", "float", true],
+        ["vibrato", "摇晃频率", "int", true]
       ]
     },
     "shock": {
@@ -3070,6 +3087,13 @@
         }
       ],
       "dialog": "Options"
+    },
+    "shake": {},
+    "char_shake": {
+      "character": "",
+      "duration": 1,
+      "angle": 30,
+      "vibrato": 30
     },
     "shock": {
       "character": "",

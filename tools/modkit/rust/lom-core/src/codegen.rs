@@ -221,6 +221,22 @@ fn gameplay_config(node: &Value, scalar: &[&str], lists: &[(&str, &[&str])]) -> 
     }
     parts.join(";")
 }
+/// The official Lua of one stage effect (shake, shock, effect, offset, rotate,
+/// char_shake), shared with the LoMScenarioAddon export.
+pub(crate) fn stage_effect(node: &Value) -> Result<Vec<String>> {
+    emit(
+        node,
+        &Context {
+            mod_id: "",
+            script_id: "",
+            mood: false,
+            next: "",
+            content_root: Path::new(""),
+            preloaded: false,
+        },
+    )
+}
+
 fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let kind = s(node, "type");
@@ -620,6 +636,26 @@ fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
                 ));
                 out.push("\trunblock(flowcharts.common, \"shock\")".into());
             }
+        }
+        "shake" => out.push("\trunblock(flowcharts.common, \"shake\")".into()),
+        "char_shake" => {
+            if user {
+                bail!("char_shake 只支持官方角色");
+            }
+            if !ctx.preloaded {
+                out.push(load(&c));
+            }
+            out.push(call(
+                "characters.Shake",
+                &[
+                    c,
+                    n(node, "duration", json!(1)),
+                    n(node, "angle", json!(30)),
+                    n(node, "vibrato", json!(30)),
+                ],
+            ));
+            // The next stage command would cut the shake off.
+            out.push(wait(n(node, "duration", json!(1))));
         }
         "mask" => out.push(format!("\tos_mask.Show({})", b(node, "show", false))),
         "intro" => {

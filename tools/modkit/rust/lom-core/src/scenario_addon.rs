@@ -22,6 +22,12 @@ pub const SUPPORTED: &[&str] = &[
     "branch",
     "music",
     "sound",
+    "shake",
+    "shock",
+    "effect",
+    "offset",
+    "rotate",
+    "char_shake",
     "intro",
     "end",
 ];
@@ -229,6 +235,28 @@ pub fn compile_story(story: &Value) -> Result<String> {
                     let arg=if op=="play" {q(node,"name","")} else {number(node,"seconds",1.0)};
                     code.push_str(&format!("luamanager.{method}({arg})\n")); if op=="fadeout" {code.push_str(&format!("wait({arg})\n"));}
                 }
+                "shake" | "shock" | "effect" | "offset" | "rotate" | "char_shake" => {
+                    let (allowed, numbers): (&[&str], &[&str]) = match kind {
+                        "shake" => (&[], &[]),
+                        "shock" => (&["character","duration"], &["duration"]),
+                        "effect" => (&["name","x","y","a","b","c","d","play"], &["x","y","a","b","c","d"]),
+                        "offset" => (&["character","x","y","duration"], &["x","y","duration"]),
+                        "rotate" => (&["character","angle","duration"], &["angle","duration"]),
+                        _ => (&["character","duration","angle","vibrato"], &["duration","angle","vibrato"]),
+                    };
+                    fields(node,allowed)?;
+                    // These values go into the Lua as written.
+                    for key in numbers { ensure!(node[*key].is_null() || node[*key].is_number(), "{key} には数値を指定してください"); }
+                    if allowed.contains(&"character") {
+                        let character=string(node,"character","");
+                        ensure!(!character.is_empty() && !character.starts_with("user:"), "character には公式か追加キャラのIDを指定してください");
+                    }
+                    if kind=="effect" { ensure!(!string(node,"name","").is_empty(), "effect の name を指定してください"); }
+                    for line in crate::codegen::stage_effect(node)? { code.push_str(line.trim_start()); code.push('\n'); }
+                    // The next stage command cuts these off, so the export waits for them.
+                    let default = match kind { "shock" => Some(0.5), "rotate" => Some(0.0), _ => None };
+                    if let Some(default) = default { code.push_str(&format!("wait({})\n",number(node,"duration",default))); }
+                }
                 "intro" => {
                     fields(node,&["character","intro_source","title","name","text","image","image_scale","image_x","image_y"])?;
                     ensure!(string(node,"intro_source","official")=="official","Host用の紹介カードには未対応です");
@@ -414,5 +442,57 @@ mod tests {
             crate::story_api::new_node("background", "say1").unwrap();
         assert!(export(&project, &target).is_err());
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn stage_effects_compile_to_the_official_lua() {
+        let story = serde_json::json!({"id":"chapter","start":"shake","nodes":[
+            {"id":"shake","type":"shake"},
+            {"id":"shock","type":"shock","character":"player","duration":1},
+            {"id":"effect","type":"effect","name":"Hit_001","x":0,"y":0,"a":1,"b":1,"c":0,"play":true},
+            {"id":"offset","type":"offset","character":"girl1","x":100,"y":0,"duration":0.5},
+            {"id":"rotate","type":"rotate","character":"player","angle":90,"duration":0.3},
+            {"id":"jitter","type":"char_shake","character":"player"},
+            {"id":"end","type":"end"}
+        ]});
+        let lua = compile_story(&story).unwrap();
+        for expected in [
+            "runblock(flowcharts.common, \"shake\")",
+            "runwait(characters.LoadCharacterAsset(\"player\"))",
+            "getvar(flowcharts.common, \"ShockPosition\").value = characters.Get(\"player\").State.holder.gameObject",
+            "getvar(flowcharts.common, \"ShockDuration\").value = 1\nrunblock(flowcharts.common, \"shock\")\nwait(1)",
+            "effects.SetupEffect(\"Hit_001\", 0, 0, 1, 1, 0, 1)",
+            "runwait(characters.MoveOffsetCoroutine(\"girl1\", 100, 0, 0.5))",
+            "characters.Rotate(\"player\", 90, 0.3)\nwait(0.3)",
+            "characters.Shake(\"player\", 1, 30, 30)\nwait(1)",
+        ] {
+            assert!(lua.contains(expected), "{expected}\n{lua}");
+        }
+        assert!(!lua.contains("mod_"), "{lua}");
+    }
+
+    #[test]
+    fn stage_effects_reject_host_characters_and_non_numbers() {
+        for node in [
+            serde_json::json!({"type":"shock","character":"user:own"}),
+            serde_json::json!({"type":"char_shake","character":""}),
+            serde_json::json!({"type":"offset","character":"player","x":"os.exit()","y":0,"duration":1}),
+            serde_json::json!({"type":"effect","name":""}),
+        ] {
+            let mut node = node;
+            node["id"] = "a".into();
+            let story = serde_json::json!({"id":"chapter","start":"a","nodes":[node, {"id":"end","type":"end"}]});
+            assert!(compile_story(&story).is_err(), "{story}");
+        }
+    }
+
+    #[test]
+    fn the_shared_generator_waits_for_a_portrait_shake_once() {
+        let node = serde_json::json!({"type":"char_shake","character":"player","duration":2});
+        let host = crate::codegen::stage_effect(&node).unwrap();
+        assert_eq!(host.last().map(|line| line.trim()), Some("wait(2)"));
+        let story = serde_json::json!({"id":"chapter","start":"a","nodes":[
+            {"id":"a","type":"char_shake","character":"player","duration":2},{"id":"end","type":"end"}]});
+        assert_eq!(compile_story(&story).unwrap().matches("wait(2)").count(), 1);
     }
 }
