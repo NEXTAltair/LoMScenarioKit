@@ -40,6 +40,8 @@ BepInEx、Harmony、Mono.Cecil、およびゲームに含まれる Unity・Wwise
 
 同じコミットから、プレビュー素材抽出ツール、Unityアセットの読み取り処理、ビルド用スクリプト・フック・依存定義、関連テストも取り込んでいます。UnityPyとPyInstallerのビルド用バージョンは`tools/modkit/tools/requirements-preview-extractor.txt`に固定しています。生成した抽出ツールには、Python本体・依存ライブラリのライセンスとPyInstallerのbootloader exceptionを`asset-extractor/third-party-licenses/`へ収録します。ゲームから抽出した画像はエディター配布物に含めません。
 
+[mohui666/lom_modkit](https://github.com/mohui666/lom_modkit) のコミット `d653943` から、Wwise の効果音バンクを読む `tools/wwise_preview.py` (`tools/modkit/tools/wwise_preview.py` へ。音量・音程の適用部分は除く) と、その合成テスト用バンクを作る `tools/tests/test_wwise_preview.py` の一部を移植しています (MIT)。
+
 互換経路に同梱するUnity Doorstop 4.3.0にはLGPL-2.1が適用されます。[元の表示](tools/modkit/editor/assets/doorstop/README.md)、ライセンス全文、対応するソースZIPを同じディレクトリへ保持しています。Addon制作プロジェクトではDoorstop/Hostの導入処理は使いません。
 
 ACからは資料・判定・引用付きコメント・履歴の機能を参考にしました。ACのHTML/CSSとWebサーバーのコードは取り込んでいません。

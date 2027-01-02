@@ -15,6 +15,17 @@ impl Player {
     /// Decode to the resume offset: converted Wwise OGGs lack reliable seeking
     /// granules. FFplay's -ss can otherwise exit successfully without any sound.
     pub fn play_music(&mut self, path: &Path, offset: f64, fade: Option<f64>) -> Result<()> {
+        self.play_cue(path, offset, fade, false, "")
+    }
+    /// `looped` repeats the file until stopped; `tone` is extra FFmpeg filters.
+    pub fn play_cue(
+        &mut self,
+        path: &Path,
+        offset: f64,
+        fade: Option<f64>,
+        looped: bool,
+        tone: &str,
+    ) -> Result<()> {
         ensure!(path.is_file(), "{}", crate::i18n::tr("找不到音乐文件"));
         self.stop();
         let player = ffplay();
@@ -23,9 +34,13 @@ impl Player {
         let mut command = Command::new(player);
         command
             .args(["-nodisp", "-autoexit", "-nostats", "-loglevel", "error"])
-            .args(["-loop", "1", "-i"])
+            .args(["-loop", if looped { "0" } else { "1" }, "-i"])
             .arg(path);
         let mut filter = format!("atrim=start={},asetpts=PTS-STARTPTS", offset.max(0.0));
+        if !tone.is_empty() {
+            filter.push(',');
+            filter.push_str(tone);
+        }
         if let Some(seconds) = fade {
             filter.push_str(&format!(",afade=t=out:st=0:d={}", seconds.max(0.001)));
         }

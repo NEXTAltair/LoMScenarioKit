@@ -25,6 +25,7 @@ mod content_panel;
 mod first_sample;
 mod manifest_panel;
 mod preview_music;
+mod preview_sound;
 mod review_panel;
 mod scenario_panel;
 mod scenario_quick;

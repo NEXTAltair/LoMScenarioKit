@@ -272,6 +272,8 @@ def main():
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--max-size", default=1024, type=int)
     parser.add_argument("--music-name", help="Prepare one named BGM instead of exporting images")
+    parser.add_argument("--sound-name", help="Prepare one named sound effect or ambience")
+    parser.add_argument("--sound-kind", choices=["sound", "env"], default="sound")
     args = parser.parse_args()
     if args.self_check:
         import UnityPy
@@ -280,6 +282,7 @@ def main():
         from PIL import Image
         from io import BytesIO
         from preview_music import decoder_files
+        import preview_sound
         if not all(path.is_file() for path in decoder_files()):
             raise RuntimeError("Music decoder or codebook is missing")
         Image.new("RGBA", (2, 2)).save(BytesIO(), format="PNG")
@@ -291,7 +294,11 @@ def main():
     if not 128 <= args.max_size <= 1600:
         parser.error("图片尺寸必须在 128 到 1600 之间")
     try:
-        if args.music_name is not None:
+        if args.sound_name is not None:
+            from preview_sound import prepare as prepare_sound
+            path = prepare_sound(args.game_dir, args.output_dir, args.sound_kind, args.sound_name)
+            emit("result", path=str(path))
+        elif args.music_name is not None:
             from preview_music import prepare
             emit("result", path=str(prepare(args.game_dir, args.output_dir, args.music_name)))
         else:

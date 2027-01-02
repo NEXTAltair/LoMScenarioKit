@@ -16,7 +16,8 @@ def decoder_files():
     return folder / ("ww2ogg.exe" if os.name == "nt" else "ww2ogg"), folder / "packed_codebooks_aoTuV_603.bin"
 
 
-def music_event(data, name):
+def event_name(data, collection, prefix, name):
+    """The Wwise event behind the name Lua uses: a Data object's name holds its key."""
     import UnityPy
     from _probe_assets import _read_str
 
@@ -29,43 +30,55 @@ def music_event(data, name):
             title, offset = _read_str(raw, 0x1C)
         except (ValueError, struct.error):
             continue
-        if title != "_MusicDataCollection":
+        if title != collection:
             continue
         count, = struct.unpack_from("<I", raw, offset)
         if not 0 < count <= 4096 or offset + 4 + count * 12 > len(raw):
-            raise ValueError("Invalid music collection")
+            raise ValueError("Invalid audio collection")
         assets = {0: obj.assets_file}
         for index in range(count):
             file_id, path_id = struct.unpack_from("<iq", raw, offset + 4 + index * 12)
             if file_id not in assets:
                 if not 1 <= file_id <= len(obj.assets_file.externals):
-                    raise ValueError("Invalid music reference")
+                    raise ValueError("Invalid audio reference")
                 filename = obj.assets_file.externals[file_id - 1].path.replace("\\", "/").split("/")[-1]
                 path = (data / filename).resolve(strict=True)
                 if data.resolve() not in path.parents:
-                    raise ValueError("Music reference is outside the game data")
+                    raise ValueError("Audio reference is outside the game data")
                 external = UnityPy.load(str(path))
                 assets[file_id] = next(iter(external.objects)).assets_file
             item = assets[file_id].objects[path_id].get_raw_data()
             title, item_offset = _read_str(item, 0x1C)
             if title == name:
                 suffix, _ = _read_str(item, item_offset)
-                return "Music_" + suffix
+                return prefix + suffix
         break
-    raise ValueError(f"Music not found in game: {name}")
+    raise ValueError(f"Audio not found in game: {name}")
 
 
-def media_id(xml, event):
+def bank_event(xml, bank_name, event):
+    """(event id, media ids) of one event listed in SoundbanksInfo.xml."""
     root = ET.parse(xml).getroot()
     for bank in root.findall("./SoundBanks/SoundBank"):
-        if bank.findtext("ShortName") != "Music":
+        if bank.findtext("ShortName") != bank_name:
             continue
         for item in bank.findall("./IncludedEvents/Event"):
             if item.get("Name") == event:
-                files = item.findall("./IncludedMemoryFiles/File")
-                if len(files) == 1:
-                    return int(files[0].get("Id"))
-    raise ValueError(f"Music bank event not found: {event}")
+                ids = {int(file.get("Id")) for file in item.findall("./IncludedMemoryFiles/File")}
+                if ids:
+                    return int(item.get("Id", 0)), ids
+    raise ValueError(f"{bank_name} bank event not found: {event}")
+
+
+def music_event(data, name):
+    return event_name(data, "_MusicDataCollection", "Music_", name)
+
+
+def media_id(xml, event):
+    ids = bank_event(xml, "Music", event)[1]
+    if len(ids) != 1:
+        raise ValueError(f"Music bank event not found: {event}")
+    return next(iter(ids))
 
 
 def read_wem(bank, wanted):
