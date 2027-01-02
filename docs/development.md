@@ -1,66 +1,21 @@
-# 開発メモ
+---
+type: guide
+title: 開発と動作確認
+---
+# 開発と動作確認
 
-[README に戻る](../README.md) · [シナリオ制作ガイド](scenario-guide.md)
+ゲームに組み込むアドオンと、章を編集するエディターは別々にビルドします。両者の受け渡しには [scenario フォルダ](scenario-guide.md) を使います。以下のコマンドはリポジトリ直下から実行します。
 
-アドオン本体を開発する人向けの内部構成、ビルド手順、過去の動作確認記録です。
-パスは特記がなければリポジトリのルートを基準にしています。
-動作確認記録は記載日の結果であり、現行版の再検証結果ではありません。
+## エディターを変更したとき
 
-## 構成
+`tools/modkit/rust/` の下に、画面を担当する `lom-editor`、CLI の `lomc`、共通処理の `lom-core` があります。
 
-| パス | 役割 |
-|---|---|
-| `src/LoMScenarioAddon.Patcher/` | プリロードパッチャー。起動前に `Mortal.Core.RelationshipStatType` へ ID を足す（メモリ上のみ。DLL ファイルは変更しない） |
-| `src/LoMScenarioAddon/` | プラグイン本体 |
-| `src/Logging/` | パッチャーとプラグインだけで共有する専用ファイル出力と設定。制作ツールからは参照しない |
-| `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`・`ScreenDefs.cs` など)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
-| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator*.cs`)、書き出した公式データの読み取り (`Reference.cs`)、mp4 の形式と大きさの読み取り (`Mp4Info.cs`)、配布用 zip の作成 (`Packer.cs`) |
-| `src/ThirdParty/` | mp3 を展開する NLayer と、ogg を展開する NVorbis のソース (無改変)。プラグインと制作ツールに組み込む。取得元とハッシュは各フォルダの `provenance.json` |
-| `sample/scenario/` | 試作キャラ `lsa_test`・`lsa_test2` の定義・テキスト・仮画像・登場シナリオ |
-| `tools/make_placeholders.py` など `tools/make_*_placeholder.py` | 仮画像の生成スクリプト (Pillow) |
-| `tools/make_media_placeholders.py` | 画面と音の見本に使う仮の曲・声・動画・画像の生成スクリプト (Pillow と ffmpeg) |
+```sh
+cargo test --locked --manifest-path tools/modkit/Cargo.toml --workspace
+./editor
+```
 
-プラグイン本体の中身:
-
-| ファイル | 役割 |
-|---|---|
-| `CharacterRegistry.cs` | 好感度データ (`RelationshipStat`) を作って `RelationshipData` に登録し、画像を割り当てる |
-| `Patches.cs` | シナリオ読み込み (`LuaManager.ExecuteLuaScript`)、会話シーンのキャラ定義 (`StoryCharacterConfig.Get`) と立ち絵 (`StoryCharacterController.LoadPortrait*`)、社交パネルへのボタン複製 (`SocialStatPanel.Awake`)、公式に訳が無いキーだけテキストを埋める (`LeanLocalization.GetTranslationText`) |
-| `PositionEvents.cs` | `flags` を本編のフラグ一覧に足し、`events` から本編と同じクラス (`PositionEventData` / `ConditionResultItem` / `StatCompareItem` / `StatValueReference`) を組み立てて、場所の抽選 (`CheckPointManager.Position`) の候補一覧に追加する |
-| `StoryTextKeys.cs` | 既読判定のため、シナリオの `say("本文")` を読み込み時にキー付き (`GetStoryText`) へ変換し、本文をテキスト表に登録する |
-| `Books.cs` | 秘笈。本編の秘笈を複製して `ItemDatabase.Books` に登録し、レベルデータと能力値加成 (「〜加成_秘笈」への変換データ) を組み立てる |
-| `Talents.cs` | 天賦。本編の天賦を複製して `PlayerStatManagerData.Talents` に登録する |
-| `Developments.cs` | 鍛冶場・錬丹房の開発項目。本編の項目を複製して一覧に足す。上がる数値は、本編が合計を求めるところ (`StatConvertCollectionData.GetSummary`) で加える |
-| `BattleSkills.cs` | 集団戦の技能。本編の技能を、動きの部品 (`BattleSkillController`) ごと複製して一覧に足す |
-| `SocialInheritance.cs` | 周回の引き継ぎ「繼承人際」に追加キャラの行を足す (`FateBonusPanel.InitSocial`) |
-| `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足す。追加キャラなら敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
-| `DuelEvents.cs` | 決闘の途中のイベント。本編の決闘イベント (`CombatEventData`) の動作として自前のクラスを渡すので、割り込みは使わない |
-| `Endings.cs` | エンディング。本編の分岐シナリオ `ch8_6_3_2` の Switch 直前に入れる自前ルートの判定を作る (差し込みは `StoryPatches.cs`)。講經堂のカード (`LibraryItemData`) を汗青書・奪命譜・結局CG・風雲史に登録する |
-| `StoryPictures.cs` | イベント CG。`StoryPicture.Show`/`Hide` で `pictures/*.png` を本編と同じ演出で出す |
-| `StoryBackgrounds.cs` | 背景読み込みコルーチンの実行直前に自前画像をキャッシュへ補充する。言語変更でキャッシュが消えても再表示できる |
-| `StoryResolutionScope.cs` | 1回の Lua 読み込みで行った自作シナリオの判定を Binarizer 互換処理と共有する。完了・例外時に破棄し、入れ子では親の判定に戻す |
-| `ScenarioSprites.cs` | 追加キャラの社交パネル用立ち絵・イベント CG を本編の Addressables 読み込みへ供給する。画像は `ScenarioContent` が所有し、ハンドルの解放では破棄しない |
-| `Visits.cs` | 通常行動の `PositionController.ExecuteActivityAction` を包み、行動回数の更新後、シーン遷移前に行き先を訪問シナリオへ差し替える |
-| `AssistantCompatibility.cs` | LOMAssistantの候補一覧・Luaプレビュー・確認用キーを任意連携。DLLへの必須参照や他MODの設定変更は行わない |
-| `ScenarioConditions.cs` | `conditions` を Lua の `checkpointmanager.Condition(名前)` で判定できるようにする |
-| `StoryPatches.cs` | `patches`。シナリオを始めるときに公式の本文を読み、目印の行に差し込んで流す。構文が崩れる差し込みだけを外す |
-| `Missions.cs` | `missions`。始まる任務が無く、本編が自由行動の画面へ移る直前 (`SceneController.LoadFree`) に、日付と条件がそろった自動イベントを始める |
-| `Checkpoints.cs` | `switches` と `dice`。分岐は本編の `CheckPointManager.Switch` の前に調べ、サイコロは本編と同じデータを組み立てて一覧に足す |
-| `Items.cs` | `items`。雑物・貴重品を `ItemDatabase` に登録する |
-| `LuaApi.cs` | Lua の表 `lsa`。条件の値の読み取りと、サイコロ判定の画面の手順 |
-| `ReferenceExport.cs` | 設定 `ExportReference`・`ExportDuelReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
-| `StoryCharacters.cs` | 会話シーン用のキャラ定義 (`StoryCharacterData`) を作り、立ち絵を Addressables を通さずに渡す。逆向きの絵があれば向きに応じて差し替える (`PortraitController.Show` / `SetupPortrait`) |
-| `ScenarioContent.cs` | `scenario/` の背景 (`backgrounds/*.png`、`StoryBackgrounds` から供給) ・テキスト (`text.ja.csv`)・画像 (PNG → Sprite)・シナリオ (`story/*.lua`、毎回読み直す) を読む |
-| `ScenarioAudio.cs` | 曲・効果音・環境音。wav は起動時に1つの SoundBank にまとめる。圧縮音源は `SoundLoader.cs` に渡す |
-| `SoundLoader.cs` | 圧縮音源・台詞の声・動画の音を別のスレッドで展開し、1つずつ SoundBank にして読み込む。使っていないものはメモリから外す |
-| `Audio/` | 音源の形式ごとの読み取り (`AudioFile.cs`・`WavFile.cs`) と、SoundBank の組み立て (`BankBuilder.cs`) |
-| `Voices.cs` | 台詞の声。`LuaManager.GetStoryText` が呼ばれた後に、その台詞の声を鳴らす |
-| `LineMark.cs` | 台詞の印。同じ `GetStoryText` の後に、このシナリオの台詞かどうかで絵を出し入れする |
-| `Videos.cs` | 動画。`CgVideoPanel.Open` に渡された名前が自前の動画のときだけ、本編の処理の代わりに再生する |
-| `OfficialPortraits.cs` | 公式キャラの表情。会話の画面にキャラを出す直前 (`StoryCharacterController.Setup`) に、本編の表情の一覧へ足す |
-| `TitleScreen.cs` | タイトル画面。本編や他の MOD の処理には割り込まず、セーブにある隣のキャラの番号を見て、自前の絵を出し入れする |
-| `MapPoints.cs` | 地図の地点。会話の画面に入ったときに、本編の地点を複製して足す |
-| `Plugin.cs` | 起動処理と試作用のキー操作 |
+起動方法は [OS 別の手順](native-editor.md#起動する)を参照してください。書き出しを変更した場合は、追加キャラのサンプルを新しいフォルダに書き出し、下の検査コマンドの `sample/scenario` をその出力先に置き換えてください。
 
 ## ビルド
 
@@ -181,6 +136,62 @@ dotnet run --project tests/Logging.BepInEx -c Release -f net11.0 -p:GameDir='/pa
 仮画像・仮音声は `sample/scenario/` に用意済みです。再生成はビルドには不要です。画像生成には Pillow と日本語フォントが必要で、`LOM_PLACEHOLDER_FONT` でフォントのファイルパスを指定できます。音声生成は Python 標準ライブラリのみを使います。
 
 確認用のキー操作は [シナリオ制作ガイド](scenario-guide.md#確認用のキー操作) を参照してください。公開前の検証項目は [配布確認](release-checks.md) にまとめています。
+
+## 構成
+
+| パス | 役割 |
+|---|---|
+| `src/LoMScenarioAddon.Patcher/` | プリロードパッチャー。起動前に `Mortal.Core.RelationshipStatType` へ ID を足す（メモリ上のみ。DLL ファイルは変更しない） |
+| `src/LoMScenarioAddon/` | プラグイン本体 |
+| `src/Logging/` | パッチャーとプラグインだけで共有する専用ファイル出力と設定。制作ツールからは参照しない |
+| `src/Shared/` | パッチャー・プラグイン・制作ツールが共有する `scenario.json` の読み取り (`ScenarioManifest.cs`・`StoryDefs.cs`・`ScreenDefs.cs` など)、公式シナリオへの差し込みと `--@include` の処理 (`ScriptPatcher.cs`)、依存ライブラリなしの JSON 読み取り (`MiniJson.cs`) |
+| `src/LoMScenarioTool/` | 制作ツール。検査 (`Validator*.cs`)、書き出した公式データの読み取り (`Reference.cs`)、mp4 の形式と大きさの読み取り (`Mp4Info.cs`)、配布用 zip の作成 (`Packer.cs`) |
+| `src/ThirdParty/` | mp3 を展開する NLayer と、ogg を展開する NVorbis のソース (無改変)。プラグインと制作ツールに組み込む。取得元とハッシュは各フォルダの `provenance.json` |
+| `sample/scenario/` | 試作キャラ `lsa_test`・`lsa_test2` の定義・テキスト・仮画像・登場シナリオ |
+| `tools/make_placeholders.py` など `tools/make_*_placeholder.py` | 仮画像の生成スクリプト (Pillow) |
+| `tools/make_media_placeholders.py` | 画面と音の見本に使う仮の曲・声・動画・画像の生成スクリプト (Pillow と ffmpeg) |
+
+### プラグインのファイル別の役割
+
+| ファイル | 役割 |
+|---|---|
+| `CharacterRegistry.cs` | 好感度データ (`RelationshipStat`) を作って `RelationshipData` に登録し、画像を割り当てる |
+| `Patches.cs` | シナリオ読み込み (`LuaManager.ExecuteLuaScript`)、会話シーンのキャラ定義 (`StoryCharacterConfig.Get`) と立ち絵 (`StoryCharacterController.LoadPortrait*`)、社交パネルへのボタン複製 (`SocialStatPanel.Awake`)、公式に訳が無いキーだけテキストを埋める (`LeanLocalization.GetTranslationText`) |
+| `PositionEvents.cs` | `flags` を本編のフラグ一覧に足し、`events` から本編と同じクラス (`PositionEventData` / `ConditionResultItem` / `StatCompareItem` / `StatValueReference`) を組み立てて、場所の抽選 (`CheckPointManager.Position`) の候補一覧に追加する |
+| `StoryTextKeys.cs` | 既読判定のため、シナリオの `say("本文")` を読み込み時にキー付き (`GetStoryText`) へ変換し、本文をテキスト表に登録する |
+| `Books.cs` | 秘笈。本編の秘笈を複製して `ItemDatabase.Books` に登録し、レベルデータと能力値加成 (「〜加成_秘笈」への変換データ) を組み立てる |
+| `Talents.cs` | 天賦。本編の天賦を複製して `PlayerStatManagerData.Talents` に登録する |
+| `Developments.cs` | 鍛冶場・錬丹房の開発項目。本編の項目を複製して一覧に足す。上がる数値は、本編が合計を求めるところ (`StatConvertCollectionData.GetSummary`) で加える |
+| `BattleSkills.cs` | 集団戦の技能。本編の技能を、動きの部品 (`BattleSkillController`) ごと複製して一覧に足す |
+| `SocialInheritance.cs` | 周回の引き継ぎ「繼承人際」に追加キャラの行を足す (`FateBonusPanel.InitSocial`) |
+| `Duels.cs` | 決闘。決闘の場面の読み込み直後に本編の決闘設定と敵を複製して足す。追加キャラなら敵の絵 (`CombatEnemyController.SetData`)・状態パネル (`CombatCharacterStatusUI.Setup`) を差し替える |
+| `DuelEvents.cs` | 決闘の途中のイベント。本編の決闘イベント (`CombatEventData`) の動作として自前のクラスを渡すので、割り込みは使わない |
+| `Endings.cs` | エンディング。本編の分岐シナリオ `ch8_6_3_2` の Switch 直前に入れる自前ルートの判定を作る (差し込みは `StoryPatches.cs`)。講經堂のカード (`LibraryItemData`) を汗青書・奪命譜・結局CG・風雲史に登録する |
+| `StoryPictures.cs` | イベント CG。`StoryPicture.Show`/`Hide` で `pictures/*.png` を本編と同じ演出で出す |
+| `StoryBackgrounds.cs` | 背景読み込みコルーチンの実行直前に自前画像をキャッシュへ補充する。言語変更でキャッシュが消えても再表示できる |
+| `StoryResolutionScope.cs` | 1回の Lua 読み込みで行った自作シナリオの判定を Binarizer 互換処理と共有する。完了・例外時に破棄し、入れ子では親の判定に戻す |
+| `ScenarioSprites.cs` | 追加キャラの社交パネル用立ち絵・イベント CG を本編の Addressables 読み込みへ供給する。画像は `ScenarioContent` が所有し、ハンドルの解放では破棄しない |
+| `Visits.cs` | 通常行動の `PositionController.ExecuteActivityAction` を包み、行動回数の更新後、シーン遷移前に行き先を訪問シナリオへ差し替える |
+| `AssistantCompatibility.cs` | LOMAssistantの候補一覧・Luaプレビュー・確認用キーを任意連携。DLLへの必須参照や他MODの設定変更は行わない |
+| `ScenarioConditions.cs` | `conditions` を Lua の `checkpointmanager.Condition(名前)` で判定できるようにする |
+| `StoryPatches.cs` | `patches`。シナリオを始めるときに公式の本文を読み、目印の行に差し込んで流す。構文が崩れる差し込みだけを外す |
+| `Missions.cs` | `missions`。始まる任務が無く、本編が自由行動の画面へ移る直前 (`SceneController.LoadFree`) に、日付と条件がそろった自動イベントを始める |
+| `Checkpoints.cs` | `switches` と `dice`。分岐は本編の `CheckPointManager.Switch` の前に調べ、サイコロは本編と同じデータを組み立てて一覧に足す |
+| `Items.cs` | `items`。雑物・貴重品を `ItemDatabase` に登録する |
+| `LuaApi.cs` | Lua の表 `lsa`。条件の値の読み取りと、サイコロ判定の画面の手順 |
+| `ReferenceExport.cs` | 設定 `ExportReference`・`ExportDuelReference`。公式シナリオの本文と公式の名前の一覧を手元に書き出す |
+| `StoryCharacters.cs` | 会話シーン用のキャラ定義 (`StoryCharacterData`) を作り、立ち絵を Addressables を通さずに渡す。逆向きの絵があれば向きに応じて差し替える (`PortraitController.Show` / `SetupPortrait`) |
+| `ScenarioContent.cs` | `scenario/` の背景 (`backgrounds/*.png`、`StoryBackgrounds` から供給) ・テキスト (`text.ja.csv`)・画像 (PNG → Sprite)・シナリオ (`story/*.lua`、毎回読み直す) を読む |
+| `ScenarioAudio.cs` | 曲・効果音・環境音。wav は起動時に1つの SoundBank にまとめる。圧縮音源は `SoundLoader.cs` に渡す |
+| `SoundLoader.cs` | 圧縮音源・台詞の声・動画の音を別のスレッドで展開し、1つずつ SoundBank にして読み込む。使っていないものはメモリから外す |
+| `Audio/` | 音源の形式ごとの読み取り (`AudioFile.cs`・`WavFile.cs`) と、SoundBank の組み立て (`BankBuilder.cs`) |
+| `Voices.cs` | 台詞の声。`LuaManager.GetStoryText` が呼ばれた後に、その台詞の声を鳴らす |
+| `LineMark.cs` | 台詞の印。同じ `GetStoryText` の後に、このシナリオの台詞かどうかで絵を出し入れする |
+| `Videos.cs` | 動画。`CgVideoPanel.Open` に渡された名前が自前の動画のときだけ、本編の処理の代わりに再生する |
+| `OfficialPortraits.cs` | 公式キャラの表情。会話の画面にキャラを出す直前 (`StoryCharacterController.Setup`) に、本編の表情の一覧へ足す |
+| `TitleScreen.cs` | タイトル画面。本編や他の MOD の処理には割り込まず、セーブにある隣のキャラの番号を見て、自前の絵を出し入れする |
+| `MapPoints.cs` | 地図の地点。会話の画面に入ったときに、本編の地点を複製して足す |
+| `Plugin.cs` | 起動処理と試作用のキー操作 |
 
 ## LoMアシスタントとの連携（2.5.03）
 
