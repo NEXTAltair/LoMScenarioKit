@@ -83,6 +83,10 @@ def ensure_game_stopped():
 def install(package, game):
     # プロセス一覧を取得できない場合も導入を止める。
     ensure_game_stopped()
+    # 普段用の BepInEx には入れず、確認用フォルダだけを更新する。
+    game = game / "LoMDev"
+    if not (game / "BepInEx").is_dir():
+        raise RuntimeError("確認用フォルダがありません。先に tools/dev_instance.py setup を実行してください")
     backup = game / "LoMScenarioAddon-backups" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     paths = ["BepInEx/patchers/LoMScenarioAddon", "BepInEx/plugins/LoMScenarioAddon",
              "LoMScenarioTool", "LoMScenarioAddon-docs"]
@@ -170,7 +174,7 @@ def build(game, do_install=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", default=os.environ.get("LOM_GAME_DIR"))
-    parser.add_argument("--install", action="store_true", help="ゲーム終了を確認し、既存ファイルを退避して導入")
+    parser.add_argument("--install", action="store_true", help="ゲーム終了を確認し、確認用フォルダ LoMDev へ既存ファイルを退避して導入")
     args = parser.parse_args()
     if not args.game_dir:
         parser.error("--game-dir または環境変数 LOM_GAME_DIR でゲームの場所を指定してください")
