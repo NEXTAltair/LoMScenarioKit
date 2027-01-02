@@ -360,7 +360,7 @@ GUIが保存済みなら、CLIの更新を約2秒ごとに取り込みます。G
 {"id":"fight","type":"combat","duel":"my_spar","return_story":"after"}
 ```
 
-`duel` は `_editor.scenario_addon.duels` に置いた決闘 ([scenario-guide.md](scenario-guide.md#duels-決闘)) か本編の決闘の ID です。`"mode":"Battle"` を付けると集団戦になり、`duel` には集団戦の ID を書きます。戻り先の章では、`branch` の `flag_value` で `<決闘ID>_won` (勝ち 1 / 負け 0) を調べます。プレビューは戦闘を描かず、「勝ったとして」「負けたとして」のボタンで戻り先の章へ進みます。
+`duel` は `_editor.scenario_addon.duels` に置いた決闘 ([scenario-guide.md](scenario-guide.md#duels-決闘)) か本編の決闘の ID です。`"mode":"Battle"` を付けると集団戦になり、`duel` には集団戦の ID を書きます。戻り先の章では、`branch` の `flag_value` で勝敗 (勝ち 1 / 負け 0) を調べます。`_editor.scenario_addon.duels` の決闘は `<決闘ID>_won` と `C00000` に、本編の決闘は本編のフラグ (`C00000` など) にだけ記録されるので、本編の決闘を使うときは `<決闘ID>_won` を調べないでください。プレビューは戦闘を描かず、「勝ったとして」「負けたとして」のボタンで戻り先の章へ進みます。
 
 `cg` (イベント挿絵) は `kind` が `picture`・`item`・`big` のものに対応し、`map`・`family`・`title` は拒否します。`action` は `show` / `hide` で、`hide` は同じ章の中で同じ `kind` の `show` の後に置きます。`key` には本編の挿絵のキー (`moneybag_001` など) か、制作フォルダの `pictures/<キー>.png` の名前を指定します。`big` の `color` は絵の後ろの色です (0 が白、1 が黒、2 が透明。省略時は 0)。Lua とサイズは[シナリオ制作ガイド](scenario-guide.md)のイベント CG を参照してください。
 

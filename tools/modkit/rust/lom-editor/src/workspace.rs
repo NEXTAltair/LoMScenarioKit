@@ -2631,9 +2631,17 @@ impl App {
             .and_then(|nodes| nodes.iter().position(|n| n["id"] == chapter["start"]))
             .unwrap_or(0);
         if !battle {
-            let flag = format!("{}_won", node["duel"].as_str().unwrap_or(""));
+            let duel = node["duel"].as_str().unwrap_or("");
             let won = if outcome == preview::WON { 1.0 } else { 0.0 };
-            self.preview_flags.set_game(flag, won);
+            // The game's duels record C00000. The plugin adds `<id>_won` only to
+            // the duels which the project defines.
+            self.preview_flags.set_game("C00000".into(), won);
+            if self.project.manifest["_editor"]["scenario_addon"]["duels"]
+                .as_array()
+                .is_some_and(|duels| duels.iter().any(|d| d["id"] == duel))
+            {
+                self.preview_flags.set_game(format!("{duel}_won"), won);
+            }
         }
         self.current = back.to_owned();
         self.multiselect.clear();
@@ -6862,7 +6870,14 @@ mod application_regression_tests {
     }
     #[test]
     fn preview_fights_return_to_their_chapter_and_follow_the_chosen_outcome() {
-        for (outcome, line) in [(preview::WON, 1), (preview::LOST, 2)] {
+        // A duel of the game leaves no `<id>_won`, so its branch cannot be followed.
+        for (outcome, flag, custom, line) in [
+            (preview::WON, "spar_won", true, 1),
+            (preview::LOST, "spar_won", true, 2),
+            (preview::WON, "C00000", true, 1),
+            (preview::LOST, "C00000", false, 2),
+            (preview::WON, "spar_won", false, 0),
+        ] {
             let mut app = preview_app(json!([
                 {"id":"fight","type":"combat","duel":"spar","return_story":"after"}
             ]));
@@ -6870,11 +6885,14 @@ mod application_regression_tests {
             after["id"] = json!("after");
             after["start"] = json!("result");
             after["nodes"] = json!([
-                {"id":"result","type":"branch","source":"flag_value","flag":"spar_won",
+                {"id":"result","type":"branch","source":"flag_value","flag":flag,
                  "cases":[{"op":"==","value":1,"goto":"won"},{"op":"==","value":0,"goto":"lost"}]},
                 {"id":"won","type":"end"},{"id":"lost","type":"end"}
             ]);
             app.project.stories.insert("after".into(), after);
+            if custom {
+                app.project.manifest["_editor"]["scenario_addon"]["duels"] = json!([{"id":"spar"}]);
+            }
             let state = preview::simulate(&app.story(), "fight");
             assert_eq!(state["choice"].as_array().unwrap().len(), 2);
             app.resume_preview();
