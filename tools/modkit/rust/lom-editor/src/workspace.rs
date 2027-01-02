@@ -5033,7 +5033,7 @@ mod tests {
     fn all_catalog_node_forms_have_defaults() {
         let c = Catalog::new();
         let schemas = c.schema["NODE_SCHEMAS"].as_object().unwrap();
-        assert_eq!(schemas.len(), 64);
+        assert_eq!(schemas.len(), 66);
         for kind in schemas.keys() {
             let node = c.new_node(kind, "n1".into());
             assert_eq!(node["type"], kind.as_str());
@@ -5053,6 +5053,54 @@ mod application_regression_tests {
         app.recovery_candidates.clear();
         app
     }
+    #[test]
+    fn stage_effect_steps_are_added_and_edited_in_an_addon_project() {
+        let mut app = app();
+        app.install(lom_core::scenario_addon::new_project("test"));
+        for kind in ["shake", "shock", "effect", "offset", "rotate", "char_shake"] {
+            app.add_node(kind);
+            let mut node = app.story()["nodes"][app.selected].clone();
+            assert_eq!(node["type"], kind);
+            let context = egui::Context::default();
+            let _ = context.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    app.catalog
+                        .node_form(ui, &mut node, &["end1".into()], &["main".into()]);
+                });
+            });
+            for field in app.catalog.schema["NODE_SCHEMAS"][kind]["fields"]
+                .as_array()
+                .unwrap()
+            {
+                assert!(field[1].as_str().is_some_and(|label| !label.is_empty()));
+            }
+        }
+        // Edited values reach the exported Lua.
+        let current = app.current.clone();
+        for node in app.project.stories.get_mut(&current).unwrap()["nodes"]
+            .as_array_mut()
+            .unwrap()
+        {
+            match node["type"].as_str().unwrap() {
+                "shock" | "offset" | "rotate" | "char_shake" => node["character"] = "player".into(),
+                "effect" => node["name"] = "Hit_003".into(),
+                _ => {}
+            }
+        }
+        let story = app.story();
+        let lua = lom_core::scenario_addon::compile_story(&story).unwrap();
+        for call in [
+            "\"shake\"",
+            "\"shock\"",
+            "Hit_003",
+            "MoveOffsetCoroutine",
+            "characters.Rotate",
+            "characters.Shake",
+        ] {
+            assert!(lua.contains(call), "{call}\n{lua}");
+        }
+    }
+
     fn key_event(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
         egui::Event::Key {
             key,

@@ -946,7 +946,17 @@ fn extra(n: &Value, ntype: &str, catalog: &Value) -> Result<()> {
     );
     if user(c)
         && [
-            "show", "say", "hide", "move", "face", "focus", "offset", "shock", "dim", "rotate",
+            "show",
+            "say",
+            "hide",
+            "move",
+            "face",
+            "focus",
+            "offset",
+            "shock",
+            "dim",
+            "rotate",
+            "char_shake",
         ]
         .contains(&ntype)
     {
