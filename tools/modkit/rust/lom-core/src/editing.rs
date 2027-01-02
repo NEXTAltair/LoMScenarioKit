@@ -83,7 +83,7 @@ fn category(node: &Value, field: &str, value: &str) -> Option<&'static str> {
         "voice" => "voice",
         "image" => "image",
         "name" if matches!(kind, "music" | "sound") => "voice",
-        "goto" | "next_script" | "win" | "lose" | "success" | "failure" => "goto",
+        "goto" | "next_script" | "return_story" | "win" | "lose" | "success" | "failure" => "goto",
         _ if leaf.starts_with("goto_") => "goto",
         "flag" => "flag",
         "var" | "variable" | "vars" => "variable",
@@ -160,10 +160,13 @@ pub fn references(
                     ),
                     "node" => {
                         h.category == "goto"
-                            && h.field != "next_script"
+                            && !matches!(h.field.as_str(), "next_script" | "return_story")
                             && story.is_none_or(|s| s == h.story_id)
                     }
-                    "story" => h.category == "goto" && h.field == "next_script",
+                    "story" => {
+                        h.category == "goto"
+                            && matches!(h.field.as_str(), "next_script" | "return_story")
+                    }
                     "character" | "variable" | "flag" => h.category == kind,
                     _ => false,
                 }
@@ -227,7 +230,7 @@ pub fn retarget(value: &mut Value, mapping: &BTreeMap<String, String>) {
                     if let Some(to) = v.as_str().and_then(|s| mapping.get(s)) {
                         *v = json!(to);
                     }
-                } else if k != "next_script" {
+                } else if !matches!(k.as_str(), "next_script" | "return_story") {
                     retarget(v, mapping)
                 }
             }
@@ -271,7 +274,7 @@ pub fn transfer(
         leaves(n, "", &mut fields);
         for (field, value) in fields {
             if category(n, &field, &value) == Some("goto")
-                && field != "next_script"
+                && !matches!(field.as_str(), "next_script" | "return_story")
                 && !ids.contains(value.as_str())
             {
                 warnings.push(format!(

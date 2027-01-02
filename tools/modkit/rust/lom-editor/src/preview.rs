@@ -253,6 +253,18 @@ fn apply(s: &mut Value, n: &Value) {
             s["view"] = n["view"].clone();
             s["background"] = Value::Null;
         }
+        // The fight is not reproduced; the author picks how it ended.
+        "combat" if lom_core::scenario_addon::is_addon_node(n) => {
+            let buttons: &[(&str, &str)] = if text(n, "mode") == "Battle" {
+                &[("preview.combat.back", RETURN)]
+            } else {
+                &[("preview.combat.won", WON), ("preview.combat.lost", LOST)]
+            };
+            s["choice"] = buttons
+                .iter()
+                .map(|(label, goto)| json!({"text":crate::i18n::key(label),"goto":goto}))
+                .collect();
+        }
         "combat" => {
             s["view"] = n.get("background").cloned().unwrap_or(json!("center"));
             s["background"] = Value::Null;
@@ -438,6 +450,11 @@ pub fn branching(node: &Value) -> bool {
     )
 }
 
+/// Button targets which leave the chapter. A node ID cannot contain `:`.
+pub const WON: &str = "return:won";
+pub const LOST: &str = "return:lost";
+pub const RETURN: &str = "return:";
+
 /// The buttons which playback waits for, each with the step it leads to.
 pub fn offered(node: &Value) -> Option<&Vec<Value>> {
     match text(node, "type") {
@@ -459,6 +476,10 @@ pub struct PlaybackFlags {
 }
 
 impl PlaybackFlags {
+    pub fn set_game(&mut self, flag: String, value: f64) {
+        self.game.insert(flag, value);
+    }
+
     pub fn record(&mut self, node: &Value) {
         // Raw Lua can change any flag, including flags absent from the node fields.
         if node["type"] == "raw" {

@@ -124,7 +124,11 @@ pub(super) fn flow_issues(stories: &Stories) -> Vec<PreflightIssue> {
                 }
                 if terminal(node) {
                     let next = text(node, "next_script");
-                    if node["type"] == "end" && stories.contains_key(next) {
+                    let back = text(node, "return_story");
+                    if stories.contains_key(back) {
+                        chapter_edges.get_mut(sid).unwrap().insert(back.into());
+                        edge_node.insert((sid.clone(), back.to_owned()), nid.to_owned());
+                    } else if node["type"] == "end" && stories.contains_key(next) {
                         chapter_edges.get_mut(sid).unwrap().insert(next.into());
                         edge_node.insert((sid.clone(), next.to_owned()), nid.to_owned());
                     } else if !(node["type"] == "end" && !next.is_empty()) {

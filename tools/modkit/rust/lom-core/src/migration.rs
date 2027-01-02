@@ -170,6 +170,10 @@ pub fn migrate_story_with_metadata(document: &Value, metadata: &Value) -> Result
     let mut has_dice = false;
     if let Some(nodes) = out.get_mut("nodes").and_then(Value::as_array_mut) {
         for node in nodes {
+            // The migrations below are about MortalModHost fields.
+            if crate::scenario_addon::is_addon_node(node) {
+                continue;
+            }
             let Some(o) = node.as_object_mut() else {
                 continue;
             };

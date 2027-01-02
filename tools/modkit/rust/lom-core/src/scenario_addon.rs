@@ -30,6 +30,7 @@ pub const SUPPORTED: &[&str] = &[
     "char_shake",
     "intro",
     "dice",
+    "combat",
     "end",
 ];
 /// Nodes that use the LoMScenarioAddon fields instead of the MortalModHost ones
@@ -37,6 +38,7 @@ pub const SUPPORTED: &[&str] = &[
 pub fn is_addon_node(node: &Value) -> bool {
     match string(node, "type", "") {
         "dice" => node.get("dice").is_some() || node.get("results").is_some(),
+        "combat" => node.get("duel").is_some() || node.get("return_story").is_some(),
         _ => false,
     }
 }
@@ -222,6 +224,18 @@ pub fn compile_story(story: &Value) -> Result<String> {
                     for (i,result) in results.iter().enumerate() { code.push_str(&format!("if result == {} then {} end\n",i+1,jump(string(result,"goto","")))); }
                     terminal=true;
                 }
+                "combat" => {
+                    fields(node,&["duel","return_story","mode"])?;
+                    let mode=string(node,"mode","Combat");
+                    ensure!(["Combat","Battle"].contains(&mode), "戦闘の種類は Combat か Battle です: {mode}");
+                    let back=string(node,"return_story","");
+                    ensure!(runtime_id(back), "戻り先の章 return_story は英小文字・数字・_で指定してください");
+                    code.push_str(&format!("luamanager.SetCurrentStoryScript({})\n",lua_str(back)));
+                    // The official stories cover the screen before a group battle.
+                    if mode=="Battle" { code.push_str("runwait(transitionblack.TransitionIn(\"lr\"))\n"); }
+                    code.push_str(&format!("luamanager.ChangeScene({}, {}, \"Story\")\nreturn nil\n",lua_str(mode),q(node,"duel","")));
+                    terminal=true;
+                }
                 "choice" => {
                     fields(node,&["dialog","options"])?;
                     ensure!(string(node,"dialog","Options")=="Options", "選択肢のダイアログは Options のみ対応しています");
@@ -330,6 +344,13 @@ pub fn output(project: &Project) -> Result<BTreeMap<String, Vec<u8>>> {
         );
         ensure!(story["id"] == *id, "章IDとキーが一致していません: {id}");
         for node in story["nodes"].as_array().into_iter().flatten() {
+            if node["type"] == "combat" {
+                let back = string(node, "return_story", "");
+                ensure!(
+                    project.stories.contains_key(back),
+                    "章 {id}: 戻り先の章 {back} がありません"
+                );
+            }
             if let Some(next) = node["next_script"].as_str().filter(|s| !s.is_empty()) {
                 ensure!(
                     project.stories.contains_key(next),

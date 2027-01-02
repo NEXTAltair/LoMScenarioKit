@@ -765,6 +765,18 @@ fn custom_shop(n: &Value) -> Result<()> {
     }
     Ok(())
 }
+fn addon_combat(n: &Value) -> Result<()> {
+    ensure!(nonblank(&n["duel"]), "duel（決闘 ID）が必要です");
+    ensure!(
+        nonblank(&n["return_story"]),
+        "return_story（戻り先の章）が必要です"
+    );
+    ensure!(
+        !has(n, "mode") || ["Combat", "Battle"].contains(&s(n, "mode")),
+        "mode は Combat か Battle です"
+    );
+    Ok(())
+}
 fn addon_dice(n: &Value) -> Result<()> {
     ensure!(nonblank(&n["dice"]), "dice（判定 ID）が必要です");
     let results = array(&n["results"]);
@@ -1132,6 +1144,7 @@ fn extra(n: &Value, ntype: &str, catalog: &Value) -> Result<()> {
                 );
             }
         }
+        "combat" if crate::scenario_addon::is_addon_node(n) => addon_combat(n)?,
         "combat" => combat(n, catalog)?,
         "battle" => battle(n)?,
         "reward" | "result_screen" => {
@@ -1255,7 +1268,10 @@ fn targets(node: &Value) -> Vec<&str> {
             result.push(s(band, "goto"));
         }
     }
-    if ["combat", "battle", "battle_result"].contains(&kind) {
+    // An Addon combat ends the chapter, so it has no targets in it.
+    if ["combat", "battle", "battle_result"].contains(&kind)
+        && !crate::scenario_addon::is_addon_node(node)
+    {
         result.extend([s(node, "win"), s(node, "lose")]);
     }
     if member("check_types", kind) {

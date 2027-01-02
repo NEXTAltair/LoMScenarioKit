@@ -3,6 +3,15 @@
   "story_schema": 2,
   "content_schema": 1,
   "addon_nodes": {
+    "combat": {
+      "required": {
+        "duel": "idstr",
+        "return_story": "idstr"
+      },
+      "optional": {
+        "mode": "str"
+      }
+    },
     "dice": {
       "required": {
         "dice": "idstr",

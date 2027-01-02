@@ -896,6 +896,10 @@ fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
             }
         }
         "combat" | "battle" => {
+            anyhow::ensure!(
+                !crate::scenario_addon::is_addon_node(node),
+                "LoMScenarioAddon 用の combat ノードは MortalModHost へ書き出せません"
+            );
             let mut config = node.clone();
             let encoded = if kind == "combat" {
                 if !has(&config, "background") {

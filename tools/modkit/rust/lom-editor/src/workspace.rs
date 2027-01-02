@@ -2590,6 +2590,12 @@ impl App {
     fn preview_action(&mut self, action: preview::Action) {
         self.sync_preview_selection();
         let story = self.story();
+        if let preview::Action::Choose(target) = &action {
+            if target.starts_with(preview::RETURN) {
+                self.return_from_fight(&story["nodes"][self.selected], target);
+                return;
+            }
+        }
         let target = match action {
             preview::Action::Advance => preview::next_index(&story, self.selected),
             preview::Action::Choose(target) => {
@@ -2605,8 +2611,48 @@ impl App {
             self.advance_preview(&story, index);
         }
     }
+    /// Playback continues in the chapter which the fight returns to.
+    fn return_from_fight(&mut self, node: &Value, outcome: &str) {
+        if !returns_from_fight(node) {
+            return;
+        }
+        let battle = node["mode"] == "Battle";
+        if battle != (outcome == preview::RETURN) {
+            return;
+        }
+        let Some(back) = node["return_story"].as_str() else {
+            return;
+        };
+        let Some(chapter) = self.project.stories.get(back) else {
+            return;
+        };
+        let index = chapter["nodes"]
+            .as_array()
+            .and_then(|nodes| nodes.iter().position(|n| n["id"] == chapter["start"]))
+            .unwrap_or(0);
+        if !battle {
+            let duel = node["duel"].as_str().unwrap_or("");
+            let won = if outcome == preview::WON { 1.0 } else { 0.0 };
+            // The game's duels record C00000. The plugin adds `<id>_won` only to
+            // the duels which the project defines.
+            self.preview_flags.set_game("C00000".into(), won);
+            if self.project.manifest["_editor"]["scenario_addon"]["duels"]
+                .as_array()
+                .is_some_and(|duels| duels.iter().any(|d| d["id"] == duel))
+            {
+                self.preview_flags.set_game(format!("{duel}_won"), won);
+            }
+        }
+        self.current = back.to_owned();
+        self.multiselect.clear();
+        self.needs_compile = true;
+        self.enter_preview_step(index);
+    }
     fn advance_preview(&mut self, story: &Value, index: usize) {
         self.preview_flags.record(&story["nodes"][self.selected]);
+        self.enter_preview_step(index);
+    }
+    fn enter_preview_step(&mut self, index: usize) {
         self.selected = index;
         // A playback step preserves the current BGM. Selecting a row in the
         // editor still pauses and reconstructs the preview via sync above.
@@ -2674,7 +2720,10 @@ impl App {
         }
         // Input waits are still active playback: keep music running while the
         // reader takes their time, including at a choice with a single target.
-        if preview::waits_for_click(node) || preview::offered(node).is_some() {
+        if preview::waits_for_click(node)
+            || preview::offered(node).is_some()
+            || returns_from_fight(node)
+        {
             return;
         }
         if node["type"] == "branch" {
@@ -4884,6 +4933,9 @@ fn template_project(key: &str) -> anyhow::Result<Project> {
     project.source = None;
     Ok(project)
 }
+fn returns_from_fight(node: &Value) -> bool {
+    node["type"] == "combat" && lom_core::scenario_addon::is_addon_node(node)
+}
 fn compile_with_assets(project: &Project, story: &Value) -> anyhow::Result<String> {
     if lom_core::scenario_addon::enabled(project) {
         return lom_core::scenario_addon::compile_story(story);
@@ -4950,8 +5002,10 @@ fn rename_story_refs(value: &mut Value, old: &str, new: &str) {
     match value {
         Value::Object(o) => {
             for (k, v) in o {
-                if matches!(k.as_str(), "next_script" | "script" | "story")
-                    && v.as_str() == Some(old)
+                if matches!(
+                    k.as_str(),
+                    "next_script" | "return_story" | "script" | "story"
+                ) && v.as_str() == Some(old)
                 {
                     *v = json!(new);
                 } else {
@@ -6812,6 +6866,46 @@ mod application_regression_tests {
             assert!(app.preview_playing);
             app.preview_action(preview::Action::Choose(chosen.into()));
             assert_eq!(app.selected, index);
+        }
+    }
+    #[test]
+    fn preview_fights_return_to_their_chapter_and_follow_the_chosen_outcome() {
+        // A duel of the game leaves no `<id>_won`, so its branch cannot be followed.
+        for (outcome, flag, custom, line) in [
+            (preview::WON, "spar_won", true, 1),
+            (preview::LOST, "spar_won", true, 2),
+            (preview::WON, "C00000", true, 1),
+            (preview::LOST, "C00000", false, 2),
+            (preview::WON, "spar_won", false, 0),
+        ] {
+            let mut app = preview_app(json!([
+                {"id":"fight","type":"combat","duel":"spar","return_story":"after"}
+            ]));
+            let mut after = app.story();
+            after["id"] = json!("after");
+            after["start"] = json!("result");
+            after["nodes"] = json!([
+                {"id":"result","type":"branch","source":"flag_value","flag":flag,
+                 "cases":[{"op":"==","value":1,"goto":"won"},{"op":"==","value":0,"goto":"lost"}]},
+                {"id":"won","type":"end"},{"id":"lost","type":"end"}
+            ]);
+            app.project.stories.insert("after".into(), after);
+            if custom {
+                app.project.manifest["_editor"]["scenario_addon"]["duels"] = json!([{"id":"spar"}]);
+            }
+            let state = preview::simulate(&app.story(), "fight");
+            assert_eq!(state["choice"].as_array().unwrap().len(), 2);
+            app.resume_preview();
+            app.last_step = Instant::now() - Duration::from_secs(120);
+            app.tick_preview(false);
+            assert_eq!(app.current, "main");
+            assert!(app.preview_playing);
+            app.preview_action(preview::Action::Choose(outcome.into()));
+            app.sync_preview_selection();
+            assert_eq!((app.current.as_str(), app.selected), ("after", 0));
+            app.last_step = Instant::now() - Duration::from_secs(120);
+            app.tick_preview(false);
+            assert_eq!(app.selected, line);
         }
     }
     #[test]
