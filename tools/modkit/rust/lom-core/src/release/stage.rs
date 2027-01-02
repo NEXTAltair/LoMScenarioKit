@@ -179,7 +179,7 @@ pub fn ensure_stage(story: &mut Value, node_id: &str) -> Option<Value> {
                 node[key] = json!(id);
             }
         }
-        for collection in ["options", "bands", "cases"] {
+        for collection in ["options", "bands", "cases", "results"] {
             if let Some(items) = node.get_mut(collection).and_then(Value::as_array_mut) {
                 for item in items {
                     for key in ["goto", "goto_大成功", "goto_成功", "goto_失败"] {

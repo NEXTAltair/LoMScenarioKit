@@ -123,6 +123,9 @@
   "nav.move_down": "下へ",
   "nav.drag_tip": "Shift / Ctrl でステップを複数選択し、右クリックでコピー／貼り付けできます。ドラッグで再生順を変更、F2 で ID を変更。選択肢・条件・ダイスの遷移先も ID に追従します。",
   "nav.moved": "第 {n} 手順へ移動しました",
+  "field.dice.dice": "判定 ID",
+  "field.dice.header": "判定の見出し",
+  "field.dice.results": "結果",
   "field.node_id": "手順番号",
 
   "chapter.title": "章の設定",

@@ -45,7 +45,7 @@ fn edges_with_labels(story: &Value, localized: bool) -> Vec<(String, String, Str
                     labels.push(translate(label));
                 }
             }
-            for key in ["options", "cases", "bands"] {
+            for key in ["options", "cases", "bands", "results"] {
                 for (i, row) in node[key].as_array().into_iter().flatten().enumerate() {
                     for jump in ["goto", "goto_大成功", "goto_成功", "goto_失败"] {
                         if row[jump].as_str() == Some(&target) {
@@ -86,7 +86,7 @@ fn edges_with_labels(story: &Value, localized: bool) -> Vec<(String, String, Str
                                     .unwrap_or_else(|| {
                                         format!(
                                             "{} {}",
-                                            translate(if key == "bands" {
+                                            translate(if key == "bands" || key == "results" {
                                                 "区间"
                                             } else {
                                                 "选项"
@@ -328,6 +328,8 @@ fn apply(s: &mut Value, n: &Value) {
             s["dialog"] = n.clone();
         }
         "choice" => s["choice"] = n["options"].clone(),
+        // The dice screen is not reproduced; the author picks the result.
+        "dice" if lom_core::scenario_addon::is_addon_node(n) => s["choice"] = n["results"].clone(),
         "music" => {
             s["music"] = if matches!(text(n, "op"), "stop" | "fadeout") {
                 Value::Null
@@ -434,6 +436,15 @@ pub fn branching(node: &Value) -> bool {
             | "quest_check"
             | "persistent_check"
     )
+}
+
+/// The buttons which playback waits for, each with the step it leads to.
+pub fn offered(node: &Value) -> Option<&Vec<Value>> {
+    match text(node, "type") {
+        "choice" => node["options"].as_array(),
+        "dice" if lom_core::scenario_addon::is_addon_node(node) => node["results"].as_array(),
+        _ => None,
+    }
 }
 
 pub fn waits_for_click(node: &Value) -> bool {

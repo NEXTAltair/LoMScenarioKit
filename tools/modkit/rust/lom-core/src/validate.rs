@@ -394,7 +394,12 @@ fn fields(node: &Value) -> Result<&str> {
     let ntype = node["type"]
         .as_str()
         .context("缺少必填字段 \"type\"（字符串）")?;
-    let spec = &node_schema()["nodes"][ntype];
+    let table = if crate::scenario_addon::is_addon_node(node) {
+        "addon_nodes"
+    } else {
+        "nodes"
+    };
+    let spec = &node_schema()[table][ntype];
     ensure!(!spec.is_null(), "未知节点类型 \"{ntype}\"");
     let required = spec["required"].as_object().expect("required table");
     let optional = spec["optional"].as_object().expect("optional table");
@@ -760,6 +765,21 @@ fn custom_shop(n: &Value) -> Result<()> {
     }
     Ok(())
 }
+fn addon_dice(n: &Value) -> Result<()> {
+    ensure!(nonblank(&n["dice"]), "dice（判定 ID）が必要です");
+    let results = array(&n["results"]);
+    ensure!(
+        (2..=4).contains(&results.len()),
+        "results は 2~4 個必要です"
+    );
+    for (index, result) in results.iter().enumerate() {
+        let label = format!("results の {} 番目", index + 1);
+        allowed(result, &["text", "goto"], &label)?;
+        ensure!(nonblank(&result["text"]), "{label}: text が必要です");
+        ensure!(nonempty(&result["goto"]), "{label}: goto が必要です");
+    }
+    Ok(())
+}
 fn dice(n: &Value, catalog: &Value) -> Result<()> {
     let legacy = has(n, "check") || has(n, "options");
     let direct = has(n, "max") || has(n, "header") || has(n, "bands");
@@ -1032,6 +1052,7 @@ fn extra(n: &Value, ntype: &str, catalog: &Value) -> Result<()> {
             options(n, 2, 4, &["text", "goto"], &[])?;
             ensure!(text(n,"dialog","Options")=="Options","dialog 只支持 \"Options\"；自由场景 break 格式菜单会触发 BreakOptionButton 解析崩溃（IndexOutOfRange，菜单冻结无法点击）");
         }
+        "dice" if crate::scenario_addon::is_addon_node(n) => addon_dice(n)?,
         "dice" => dice(n, catalog)?,
         "music" | "sound" => {
             if user(&n["name"]) {
@@ -1230,7 +1251,7 @@ fn targets(node: &Value) -> Vec<&str> {
     }
     let kind = s(node, "type");
     if kind == "dice" {
-        for band in array(&node["bands"]) {
+        for band in array(&node["bands"]).iter().chain(array(&node["results"])) {
             result.push(s(band, "goto"));
         }
     }

@@ -123,6 +123,9 @@
   "nav.move_down": "下移",
   "nav.drag_tip": "Shift / Ctrl 可多選步驟，再按右鍵複製或貼上；拖動步驟可調整播放順序；F2 重新命名編號。選項、條件和骰子裡的去向會跟著編號一起改。",
   "nav.moved": "已移動到第 {n} 步",
+  "field.dice.dice": "檢定 ID",
+  "field.dice.header": "檢定標題",
+  "field.dice.results": "結果分段",
   "field.node_id": "步驟編號",
 
   "chapter.title": "章節設定",
