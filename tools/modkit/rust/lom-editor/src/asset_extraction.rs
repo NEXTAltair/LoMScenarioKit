@@ -186,8 +186,15 @@ pub(crate) fn validate_mapping(root: &Path, mapping: &Value) -> Result<()> {
     if let Some(ui) = mapping.get("ui") {
         files.extend(ui.as_object().context("对话界面映射格式不正确")?.values());
     }
+    if let Some(frames) = mapping.get("frames") {
+        files.extend(frames.as_object().context("插图映射格式不正确")?.values());
+    }
     if let Some(fonts) = mapping.get("fonts") {
         files.extend(fonts.as_object().context("字体映射格式不正确")?.values());
+    }
+    if let Some(pictures) = mapping.get("pictures") {
+        let pictures = pictures.as_object().context("插图映射格式不正确")?;
+        files.extend(pictures.values());
     }
     for value in files {
         let name = value.as_str().context("图片路径格式不正确")?;

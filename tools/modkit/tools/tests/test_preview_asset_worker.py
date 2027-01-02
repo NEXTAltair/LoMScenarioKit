@@ -76,6 +76,28 @@ class PreviewWorkerTest(unittest.TestCase):
             # Fake game source stays untouched.
             self.assertEqual((game / "Mortal_Data/StreamingAssets/aa/catalog.json").read_text(), "{}")
 
+    def test_official_pictures_are_exported_by_key(self):
+        with TemporaryDirectory() as folder:
+            game, output, addresses, chars = self.fixture(Path(folder))
+            addresses.update({"pic_moneybag_001": "pictures.bundle", "pic_lost": "pictures.bundle", "pic_": "pictures.bundle"})
+            addresses.asset_paths.update({"pic_moneybag_001": "items/moneybag.png", "pic_lost": "missing"})
+
+            def sprite(env, address):
+                if address == "missing":
+                    raise ValueError("no sprite")
+                size = (600, 300) if address == "items/moneybag.png" else (300, 150)
+                return SimpleNamespace(read=lambda: SimpleNamespace(image=Image.new("RGBA", size, (255, 0, 0, 255))))
+
+            with patch.object(probe, "parse_catalog", return_value=addresses), patch.object(probe, "load_sa2", return_value=(chars, {"room": {"address": "view"}})), patch.object(probe, "resolve_sprite", side_effect=sprite), patch("UnityPy.load", return_value=SimpleNamespace(objects=self.ui_sprites())), contextlib.redirect_stdout(io.StringIO()):
+                report = worker.extract(game, output, 128)
+            mapping = json.loads((output / "preview_map.json").read_text())
+            self.assertEqual(set(mapping["pictures"]), {"moneybag_001"})
+            with Image.open(output / mapping["pictures"]["moneybag_001"]) as image:
+                self.assertEqual(image.size, (128, 64))
+            self.assertEqual(report["pictures"], 1)
+            self.assertEqual(set(mapping["frames"]), {"picture_frame", "item_frame"})
+            self.assertIn("pic_lost", [failure["address"] for failure in report["failures"]])
+
     def test_rejects_game_directory_outputs_and_preserves_existing_caches(self):
         with TemporaryDirectory() as folder:
             game, output, _, _ = self.fixture(Path(folder))
@@ -115,7 +137,7 @@ class PreviewWorkerTest(unittest.TestCase):
             type=SimpleNamespace(name="Sprite"),
             peek_name=lambda name=name: name,
             read=lambda: SimpleNamespace(image=Image.new("RGBA", (300, 150), (255, 0, 0, 128))),
-        ) for name in worker.UI_SPRITES.values()]
+        ) for name in [*worker.UI_SPRITES.values(), *worker.FRAME_SPRITES.values()]]
 
     def test_ui_sprites_keep_transparency_and_skip_missing_or_ambiguous_names(self):
         with TemporaryDirectory() as folder:

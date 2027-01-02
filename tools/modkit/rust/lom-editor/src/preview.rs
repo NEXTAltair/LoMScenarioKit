@@ -531,6 +531,81 @@ mod playback_regression_tests {
     }
 
     #[test]
+    fn official_story_pictures_are_fitted_into_the_game_boxes() {
+        let library = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(library.path().join("assets/pictures")).unwrap();
+        // kind, key, picture size, width it takes on the 1920 wide screen.
+        let pictures = [
+            ("picture", "tea_101", [480, 700], 400.0),
+            ("item", "moneybag_001", [312, 300], 400.0),
+            ("big", "big_001", [1920, 1080], 1920.0),
+        ];
+        let mut mapping = json!({"characters":{},"views":{},"pictures":{}});
+        for (_, key, [width, height], _) in pictures {
+            // The extractor stores a downscaled PNG next to the native size.
+            let relative = format!("assets/pictures/{key}.png");
+            image::RgbaImage::from_pixel(width / 4, height / 4, image::Rgba([9, 9, 9, 255]))
+                .save(library.path().join(&relative))
+                .unwrap();
+            mapping["pictures"][key] = json!(relative);
+        }
+        std::fs::create_dir_all(library.path().join("assets/ui")).unwrap();
+        for name in ["picture_frame", "item_frame"] {
+            let relative = format!("assets/ui/{name}.png");
+            image::RgbaImage::from_pixel(100, 90, image::Rgba([7, 7, 7, 255]))
+                .save(library.path().join(&relative))
+                .unwrap();
+            mapping["frames"][name] = json!(relative);
+        }
+        std::fs::write(library.path().join("preview_map.json"), mapping.to_string()).unwrap();
+        let mut preview = Preview::new(Path::new("/not-a-repository"));
+        preview.set_library(library.path()).unwrap();
+        let project = Project::new();
+        let context = egui::Context::default();
+        for (kind, key, [width, height], shown) in pictures {
+            let story = json!({"start":"show","nodes":[
+                {"id":"show","type":"cg","action":"show","kind":kind,"key":key}
+            ]});
+            let mut output = None;
+            for _ in 0..3 {
+                output = Some(context.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 600.0))),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            preview.show(ui, &project, &story, 0, None);
+                        });
+                    },
+                ));
+            }
+            let (mut images, mut texts, mut stage) = (Vec::new(), String::new(), 0.0_f32);
+            for clipped in output.unwrap().shapes {
+                match clipped.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                        images.push(mesh.calc_bounds().size())
+                    }
+                    egui::Shape::Text(text) => texts.push_str(text.galley.text()),
+                    egui::Shape::Rect(shape) => stage = stage.max(shape.rect.width()),
+                    _ => {}
+                }
+            }
+            // The book and item pictures sit on their frame.
+            assert_eq!(images.len(), if kind == "big" { 1 } else { 2 }, "{kind}");
+            let images = vec![*images.last().unwrap()];
+            assert!(!texts.contains(key), "{kind}: {texts}");
+            let expected: f32 = shown / 1920.0;
+            assert!(
+                (images[0].x / stage - expected).abs() < 0.02,
+                "{kind}: {} of {stage}",
+                images[0].x
+            );
+            assert!((images[0].x / images[0].y - width as f32 / height as f32).abs() < 0.01);
+        }
+    }
+
+    #[test]
     fn story_pictures_cover_the_stage_without_removing_portraits() {
         let png = |width, height| {
             let mut bytes = std::io::Cursor::new(Vec::new());
@@ -957,6 +1032,8 @@ impl Preview {
                     let first = self.mapping["characters"][name]["first"].as_str()?;
                     self.mapping["characters"][name]["portraits"][first].as_str()
                 })?
+        } else if let Some(key) = name.strip_prefix("@picture:") {
+            self.mapping["pictures"][key].as_str()?
         } else {
             self.mapping["views"][name].as_str().unwrap_or(name)
         };
@@ -1151,6 +1228,10 @@ impl Preview {
                 Color32::from_rgb(109, 118, 113),
             );
         }
+        // ShowBigPicture sorts behind the portraits, the other two in front of them.
+        if let Some(n) = state["cg"].get("big") {
+            self.story_picture(&ctx, &painter, p, n, rect);
+        }
         for layer in ["back", "actors", "front"] {
             if layer == "actors" {
                 let mut actors: Vec<(&String, &Value)> = state["actors"]
@@ -1239,9 +1320,9 @@ impl Preview {
         if state["custom_cg"].is_object() {
             self.overlay(&ctx, &painter, p, &state["custom_cg"], rect);
         }
-        for (kind, size) in STORY_PICTURES {
+        for kind in ["picture", "item"] {
             if let Some(n) = state["cg"].get(kind) {
-                self.story_picture(&ctx, &painter, p, n, rect, size);
+                self.story_picture(&ctx, &painter, p, n, rect);
             }
         }
         let stage = game_ui::Stage {
@@ -1575,8 +1656,8 @@ impl Preview {
             );
         }
     }
-    /// ShowPicture and its siblings: own `pictures/<key>.png` at the game's native size on a
-    /// 1920x1080 screen. Official pictures are not extracted, so their key stands in.
+    /// ShowPicture and its siblings. The game fits every picture, official or
+    /// the project's `pictures/<key>.png`, into the box of its kind.
     fn story_picture(
         &mut self,
         ctx: &egui::Context,
@@ -1584,17 +1665,33 @@ impl Preview {
         p: &Project,
         n: &Value,
         rect: Rect,
-        size: Vec2,
     ) {
         let key = text(n, "key");
-        let path = format!("pictures/{key}.png");
-        let tex = p
-            .addon_files
-            .contains_key(&path)
-            .then(|| self.texture(ctx, p, &path, false, ""))
-            .flatten();
-        let size = tex.as_ref().map_or(size, |(tex, _)| tex.size_vec2());
-        let dest = Rect::from_center_size(rect.center(), size * (rect.width() / 1920.0));
+        let own = format!("pictures/{key}.png");
+        let lookup = if p.addon_files.contains_key(&own) {
+            own
+        } else {
+            format!("@picture:{key}")
+        };
+        let tex = self.texture(ctx, p, &lookup, false, "");
+        let scale = rect.width() / 1920.0;
+        let native = |[x, y, width, height]: [f32; 4]| {
+            Rect::from_min_size(
+                rect.min + Vec2::new(x, y) * scale,
+                Vec2::new(width, height) * scale,
+            )
+        };
+        let (area, frame) = match text(n, "kind") {
+            "big" => (rect, None),
+            "item" => (
+                native([760.0, 270.0, 400.0, 400.0]),
+                Some(("item_frame", native([624.0, 154.0, 672.0, 632.0]))),
+            ),
+            _ => (
+                native([547.0, 177.0, 400.0, 588.0]),
+                Some(("picture_frame", native([460.0, 44.0, 1000.0, 861.0]))),
+            ),
+        };
         // The colour the game puts behind a full-screen picture: white, black or none.
         if text(n, "kind") == "big" {
             let behind = match number(n, "color", 0.0) as i32 {
@@ -1606,12 +1703,29 @@ impl Preview {
                 painter.rect_filled(rect, 0.0, color);
             }
         }
+        if let Some((name, frame)) = frame {
+            let path = self.mapping["frames"][name].as_str().map(str::to_owned);
+            if let Some((texture, _)) = path.and_then(|path| self.texture(ctx, p, &path, false, ""))
+            {
+                painter.image(
+                    texture.id(),
+                    fitted(texture.size_vec2(), frame),
+                    uv(),
+                    Color32::WHITE,
+                );
+            }
+        }
         if let Some((tex, _)) = tex {
-            painter.image(tex.id(), dest, uv(), Color32::WHITE);
+            painter.image(
+                tex.id(),
+                fitted(tex.size_vec2(), area),
+                uv(),
+                Color32::WHITE,
+            );
         } else {
-            painter.rect_filled(dest, 4.0, Color32::from_rgb(70, 66, 92));
+            painter.rect_filled(area, 4.0, Color32::from_rgb(70, 66, 92));
             painter.text(
-                dest.center(),
+                area.center(),
                 egui::Align2::CENTER_CENTER,
                 key,
                 FontId::proportional(12.0),
@@ -1661,12 +1775,11 @@ impl Preview {
         }
     }
 }
-/// The `cg` kinds the preview draws, with the size of the official pictures.
-const STORY_PICTURES: [(&str, Vec2); 3] = [
-    ("big", Vec2::new(1920.0, 1080.0)),
-    ("picture", Vec2::new(480.0, 700.0)),
-    ("item", Vec2::new(312.0, 300.0)),
-];
+/// Unity's `preserveAspect`: the largest rectangle of this shape inside `area`.
+fn fitted(size: Vec2, area: Rect) -> Rect {
+    let scale = (area.width() / size.x).min(area.height() / size.y);
+    Rect::from_center_size(area.center(), size * scale)
+}
 fn uv() -> Rect {
     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
 }

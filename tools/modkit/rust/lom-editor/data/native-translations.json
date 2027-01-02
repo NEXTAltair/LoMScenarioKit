@@ -1919,11 +1919,11 @@
     "인물, 표정, 배경 목록 읽는 중",
     "Reading character, expression, and background catalogs"
   ],
-  "正在导出立绘、表情和背景": [
-    "正在匯出立繪、表情和背景",
-    "立ち絵・表情・背景を抽出中",
-    "캐릭터 이미지, 표정, 배경 추출 중",
-    "Exporting portraits, expressions, and backgrounds"
+  "正在导出立绘、表情、背景和插图": [
+    "正在匯出立繪、表情、背景和插圖",
+    "立ち絵・表情・背景・挿絵を抽出中",
+    "캐릭터 이미지, 표정, 배경, 삽화 추출 중",
+    "Exporting portraits, expressions, backgrounds, and pictures"
   ],
   "提取完成，预览素材已自动载入": [
     "提取完成，預覽素材已自動載入",

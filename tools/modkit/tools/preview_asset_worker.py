@@ -13,6 +13,10 @@ from pathlib import Path
 import sys
 
 
+# Marks a task target as a story picture; character ids are always strings.
+PICTURE = object()
+
+
 def emit(event, **fields):
     print(json.dumps(dict(event=event, **fields), ensure_ascii=False), flush=True)
 
@@ -37,6 +41,9 @@ UI_SPRITES = {
     "dialog_next": "dialog_next_1_0",
 }
 
+# Frames behind ShowPicture (the book) and ShowItemPicture in StoryMainUI.
+FRAME_SPRITES = {"picture_frame": "pic_book_1", "item_frame": "back_item_1"}
+
 
 def full_sprite_image(sprite):
     """UnityPy drops the transparent margin trimmed from a sprite. The game lays
@@ -57,12 +64,12 @@ def full_sprite_image(sprite):
     return canvas
 
 
-def extract_ui(data, output, max_size):
+def extract_ui(data, output, max_size, table=UI_SPRITES):
     import UnityPy
     from PIL import Image
 
     mapping, failures = {}, []
-    sprites = {name: [] for name in UI_SPRITES.values()}
+    sprites = {name: [] for name in table.values()}
     try:
         environment = UnityPy.load(str(data / "sharedassets2.assets"))
         for obj in environment.objects:
@@ -72,7 +79,7 @@ def extract_ui(data, output, max_size):
                     sprites[name].append(obj)
     except Exception as error:
         return mapping, [{"address": "dialog_ui", "error": str(error)}]
-    for key, name in UI_SPRITES.items():
+    for key, name in table.items():
         try:
             if len(sprites[name]) != 1:
                 raise ValueError(f"对话界面图片必须唯一：{name}（找到 {len(sprites[name])} 张）")
@@ -165,7 +172,7 @@ def extract(game, output, max_size):
 
     # A single address is exported once; character aliases share its PNG.
     tasks = {}
-    mapping = {"characters": {}, "views": {}}
+    mapping = {"characters": {}, "views": {}, "pictures": {}}
     failures = []
     for cid, character in characters.items():
         portraits = dict(character["portraits"])
@@ -179,6 +186,11 @@ def extract(game, output, max_size):
         address = view["address"]
         rel = "assets/views/" + token(address) + ".png"
         tasks.setdefault(address, (rel, []))[1].append((None, key))
+    # ShowPicture and its siblings load the Addressables key "pic_<key>".
+    for address in sorted(addresses):
+        if address.startswith("pic_") and len(address) > len("pic_"):
+            rel = "assets/pictures/" + token(address) + ".png"
+            tasks.setdefault(address, (rel, []))[1].append((PICTURE, address[len("pic_"):]))
 
     @lru_cache(maxsize=2)
     def load_bundle(name):
@@ -203,7 +215,9 @@ def extract(game, output, max_size):
             image.save(temporary, format="PNG")
             temporary.replace(path)
             for cid, key in targets:
-                if cid is None:
+                if cid is PICTURE:
+                    mapping["pictures"][key] = relative
+                elif cid is None:
                     mapping["views"][key] = relative
                 else:
                     mapping["characters"][cid]["portraits"][key] = relative
@@ -211,7 +225,7 @@ def extract(game, output, max_size):
         except Exception as error:
             failures.append({"address": address, "error": str(error)})
         if done == 1 or done % 10 == 0 or done == len(tasks):
-            emit("progress", message="正在导出立绘、表情和背景", done=done, total=len(tasks), failed=len(failures))
+            emit("progress", message="正在导出立绘、表情、背景和插图", done=done, total=len(tasks), failed=len(failures))
     load_bundle.cache_clear()
 
     # Missing fallback portraits must remain visible as failures, never map to
@@ -234,6 +248,8 @@ def extract(game, output, max_size):
     mapping["ui"], ui_failures = extract_ui(data, output, max_size)
     failures.extend(ui_failures)
     succeeded += len(mapping["ui"])
+    mapping["frames"], frame_failures = extract_ui(data, output, max_size, FRAME_SPRITES)
+    failures.extend(frame_failures)
     mapping["fonts"], font_failures = extract_fonts(game, output)
     failures.extend(font_failures)
     report = {"exported": succeeded, "failed": len(failures), "failures": failures,
@@ -241,6 +257,7 @@ def extract(game, output, max_size):
               "unavailable_characters": unavailable,
               "characters": len(mapping["characters"]), "views": len(mapping["views"]),
               "ui_images": len(mapping["ui"]),
+              "pictures": len(mapping["pictures"]),
               "game_tested": False}
     write_json(output / "preview_map.json", mapping)
     write_json(output / "extract_report.json", report)
