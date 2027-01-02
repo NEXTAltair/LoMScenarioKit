@@ -75,7 +75,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release.subprocess, "run", side_effect=FileNotFoundError):
             with self.assertRaises(FileNotFoundError):
                 release.install(self.root / "dist/package", self.game)
-        self.assertFalse((self.game / "LoMScenarioAddon-backups").exists())
+        self.assertFalse((self.game / "LoMDev/LoMScenarioAddon-backups").exists())
 
     def test_failed_build_preserves_previous_release(self):
         with patch.object(release, "run", side_effect=subprocess.CalledProcessError(1, "dotnet")):
@@ -162,20 +162,29 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "run", side_effect=self.fake_run):
             release.build(self.game)
         custom = "BepInEx/plugins/LoMScenarioAddon/scenario/custom.lua"
-        self.write(self.game / custom, "user scenario")
+        dev = self.game / "LoMDev"
+        self.write(dev / custom, "user scenario")
         with patch.object(release, "ensure_game_stopped"):
             release.install(self.root / "dist/package", self.game)
-        self.assertFalse((self.game / custom).exists())
-        backups = list((self.game / "LoMScenarioAddon-backups").glob("*/" + custom))
+        self.assertFalse((dev / custom).exists())
+        self.assertTrue((dev / "BepInEx/patchers/LoMScenarioAddon/LoMScenarioAddon.Patcher.dll").is_file())
+        self.assertFalse((self.game / "BepInEx/plugins").exists())
+        backups = list((dev / "LoMScenarioAddon-backups").glob("*/" + custom))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_text(), "user scenario")
 
+    def test_install_requires_dev_instance(self):
+        with patch.object(release, "ensure_game_stopped"):
+            with self.assertRaisesRegex(RuntimeError, "dev_instance.py setup"):
+                release.install(self.root / "dist/package", self.game)
+
     def test_install_refuses_running_game(self):
+        (self.game / "LoMDev/BepInEx").mkdir(parents=True)
         result = subprocess.CompletedProcess([], 0, stdout=b"Mortal.exe 1234")
         with patch.object(release.subprocess, "run", return_value=result):
             with self.assertRaises(RuntimeError):
                 release.install(self.root / "dist/package", self.game)
-        self.assertFalse((self.game / "LoMScenarioAddon-backups").exists())
+        self.assertFalse((self.game / "LoMDev/LoMScenarioAddon-backups").exists())
 
 
 if __name__ == "__main__":
