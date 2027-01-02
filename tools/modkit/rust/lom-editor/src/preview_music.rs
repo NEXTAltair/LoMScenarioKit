@@ -19,7 +19,7 @@ pub struct Cue {
     pub fade: Option<f64>,
 }
 
-struct Preparation {
+pub(crate) struct Preparation {
     child: Child,
     log: tempfile::NamedTempFile,
     reference: Option<TrackReference>,
@@ -96,6 +96,60 @@ impl TrackReference {
             "size": path.metadata()?.len(),
         });
         lom_core::project::atomic_write(&self.index, &serde_json::to_vec_pretty(&entry)?)
+    }
+}
+impl Preparation {
+    /// Run the extractor for one named piece of audio without blocking the UI.
+    pub(crate) fn spawn(helper: &Path, game: &Path, cache: &Path, what: &[&str]) -> Result<Self> {
+        std::fs::create_dir_all(cache)?;
+        let log = tempfile::NamedTempFile::new_in(cache)?;
+        let mut command = Command::new(helper);
+        command
+            .arg("--game-dir")
+            .arg(game)
+            .arg("--output-dir")
+            .arg(cache)
+            .args(what)
+            .stdin(Stdio::null())
+            .stdout(log.reopen()?)
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        Ok(Self {
+            child: command.spawn().context(tr("无法启动素材提取组件"))?,
+            log,
+            reference: None,
+        })
+    }
+
+    /// The prepared file, once the extractor has finished.
+    pub(crate) fn poll(&mut self, cache: &Path) -> Result<Option<PathBuf>> {
+        let Some(status) = self.child.try_wait()? else {
+            return Ok(None);
+        };
+        let output = std::fs::read_to_string(self.log.path())?;
+        let event = output
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|v| v["event"] == "result" || v["event"] == "error")
+            .last()
+            .context(tr("音乐准备失败"))?;
+        ensure!(
+            status.success() && event["event"] == "result",
+            "{}: {}",
+            tr("音乐准备失败"),
+            event["message"].as_str().unwrap_or("")
+        );
+        let path = PathBuf::from(event["path"].as_str().context(tr("音乐准备失败"))?);
+        ensure!(
+            path.is_file() && path.canonicalize()?.starts_with(cache.canonicalize()?),
+            "{}",
+            tr("音乐准备失败")
+        );
+        Ok(Some(path))
     }
 }
 impl Drop for Preparation {
@@ -211,55 +265,17 @@ impl Music {
                 let reference = TrackReference::new(cache, game, &helper, &cue.name);
                 self.ready = reference.as_ref().and_then(TrackReference::lookup);
                 if self.ready.is_none() {
-                    std::fs::create_dir_all(cache)?;
-                    let log = tempfile::NamedTempFile::new_in(cache)?;
-                    let mut command = Command::new(helper);
-                    command
-                        .arg("--game-dir")
-                        .arg(game)
-                        .arg("--output-dir")
-                        .arg(cache)
-                        .arg("--music-name")
-                        .arg(&cue.name)
-                        .stdin(Stdio::null())
-                        .stdout(log.reopen()?)
-                        .stderr(Stdio::null());
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        command.creation_flags(0x08000000);
-                    }
-                    self.job = Some(Preparation {
-                        child: command.spawn().context(tr("无法启动素材提取组件"))?,
-                        log,
-                        reference,
-                    });
+                    let mut job =
+                        Preparation::spawn(&helper, game, cache, &["--music-name", &cue.name])?;
+                    job.reference = reference;
+                    self.job = Some(job);
                 }
             }
         }
         if let Some(job) = self.job.as_mut() {
-            let Some(status) = job.child.try_wait()? else {
+            let Some(path) = job.poll(cache)? else {
                 return Ok(true);
             };
-            let output = std::fs::read_to_string(job.log.path())?;
-            let event = output
-                .lines()
-                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                .filter(|v| v["event"] == "result" || v["event"] == "error")
-                .last()
-                .context(tr("音乐准备失败"))?;
-            ensure!(
-                status.success() && event["event"] == "result",
-                "{}: {}",
-                tr("音乐准备失败"),
-                event["message"].as_str().unwrap_or("")
-            );
-            let path = PathBuf::from(event["path"].as_str().context(tr("音乐准备失败"))?);
-            ensure!(
-                path.is_file() && path.canonicalize()?.starts_with(cache.canonicalize()?),
-                "{}",
-                tr("音乐准备失败")
-            );
             if let Some(reference) = &job.reference {
                 // A read-only cache must still allow playback.
                 let _ = reference.save(&path);

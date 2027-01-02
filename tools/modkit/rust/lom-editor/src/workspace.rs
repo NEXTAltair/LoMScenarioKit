@@ -306,6 +306,9 @@ struct App {
     content_panel: crate::content_panel::ContentPanel,
     audio: crate::audio::Player,
     music: crate::preview_music::Music,
+    sounds: crate::preview_sound::Sounds,
+    /// Counts entries into preview steps, so a sound effect plays once per entry.
+    preview_step: u64,
     review_panel: crate::review_panel::Panel,
     disk_revision: Option<String>,
     last_sync: Instant,
@@ -450,6 +453,13 @@ fn new_addon_project() -> Project {
     project.manifest["author"] = json!(tr("作者"));
     project
 }
+/// Whether a step, or one of its parallel actions, is of this type.
+fn starts(node: &Value, kind: &str) -> bool {
+    lom_core::parallel::actions(node)
+        .iter()
+        .any(|action| action["type"] == kind)
+}
+
 impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
@@ -586,6 +596,8 @@ impl App {
             content_panel: Default::default(),
             audio: Default::default(),
             music: Default::default(),
+            sounds: Default::default(),
+            preview_step: 0,
             review_panel: Default::default(),
             disk_revision,
             last_sync: Instant::now(),
@@ -1024,6 +1036,7 @@ impl App {
         self.asset_import_dialog = None;
         self.audio.stop();
         self.music.reset();
+        self.sounds.reset();
         self.preview_flags = Default::default();
         self.preview_playing = false;
         self.preview_elapsed = None;
@@ -2555,8 +2568,10 @@ impl App {
         let location = (self.current.clone(), self.selected);
         if self.preview_location != location {
             self.music.reset();
+            self.sounds.reset();
             self.preview_flags = Default::default();
             self.preview_location = location;
+            self.preview_step += 1;
             self.preview_playing = false;
             self.preview_elapsed = None;
             self.last_step = Instant::now();
@@ -2598,6 +2613,7 @@ impl App {
         // A playback step preserves the current BGM. Selecting a row in the
         // editor still pauses and reconstructs the preview via sync above.
         self.preview_location = (self.current.clone(), index);
+        self.preview_step += 1;
         self.preview_elapsed = Some(0.0);
         self.last_step = Instant::now();
         self.preview_playing = true;
@@ -2605,12 +2621,11 @@ impl App {
     fn update_preview(&mut self) {
         self.sync_preview_selection();
         let music_story = self.story();
-        let cue = preview::music_cue(
-            &music_story,
-            music_story["nodes"][self.selected]["id"]
-                .as_str()
-                .unwrap_or(""),
-        );
+        let node_id = music_story["nodes"][self.selected]["id"]
+            .as_str()
+            .unwrap_or("");
+        let cue = preview::music_cue(&music_story, node_id);
+        let sound_cue = preview::sound_cue(&music_story, node_id);
         let waiting_for_music = match self.music.sync(
             cue,
             self.preview_playing,
@@ -2625,7 +2640,27 @@ impl App {
                 false
             }
         };
-        self.tick_preview(waiting_for_music);
+        let waiting_for_sound = match self.sounds.sync(
+            sound_cue,
+            self.preview_step,
+            self.preview_playing,
+            self.tools_panel.game_folder(),
+            &user_root().join("rust/preview-sound"),
+            self.last_step.elapsed().as_secs_f64(),
+        ) {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                self.status = format!("{error:#}");
+                false
+            }
+        };
+        let story = self.story();
+        if waiting_for_sound && starts(&story["nodes"][self.selected], "sound") {
+            // Hold the step that starts a sound until it can actually be heard.
+            self.last_step = Instant::now();
+        } else {
+            self.tick_preview(waiting_for_music);
+        }
     }
     fn tick_preview(&mut self, waiting_for_music: bool) {
         if !self.preview_playing {
@@ -2635,11 +2670,7 @@ impl App {
         let node = &story["nodes"][self.selected];
         // Only a step that starts music should wait for it. When starting
         // midway through a story, inherited BGM can load in the background.
-        if waiting_for_music
-            && lom_core::parallel::actions(node)
-                .iter()
-                .any(|action| action["type"] == "music")
-        {
+        if waiting_for_music && starts(node, "music") {
             self.last_step = Instant::now();
             return;
         }
@@ -2821,6 +2852,7 @@ impl App {
                                     {
                                         if self.preview_playing {
                                             self.pause_preview();
+                                            self.sounds.pause();
                                         } else {
                                             self.resume_preview();
                                         }
@@ -2830,7 +2862,7 @@ impl App {
                                     RichText::new(tr("点击画面继续对话；出现选项时点击选项。"))
                                         .small(),
                                 );
-                                if self.music.preparing() {
+                                if self.music.preparing() || self.sounds.preparing() {
                                     ui.horizontal(|ui| {
                                         ui.spinner();
                                         ui.label(tr("正在准备音乐…"));

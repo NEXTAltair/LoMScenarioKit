@@ -335,7 +335,13 @@ fn apply(s: &mut Value, n: &Value) {
                 json!({"name":n["name"],"origin":n["id"]})
             };
         }
-        "end" => s["music"] = Value::Null,
+        // FadeOutEnvSound is the only stop for ambience; `end` leaves the story.
+        "sound" if n["op"] == "fadeout" => s["env"] = Value::Null,
+        "sound" if n["kind"] == "env" => s["env"] = n["name"].clone(),
+        "end" => {
+            s["music"] = Value::Null;
+            s["env"] = Value::Null;
+        }
         _ => {}
     }
 }
@@ -357,6 +363,42 @@ pub fn music_cue(story: &Value, target: &str) -> Option<crate::preview_music::Cu
         fade: fading.map(|n| number(n, "seconds", 2.0).max(0.0)),
     })
 }
+/// The sounds of a selected step: its one-shot effects and the ambience looping
+/// at that point, including a fade currently in progress.
+pub fn sound_cue(story: &Value, target: &str) -> crate::preview_sound::Cue {
+    let Some(node) = story["nodes"]
+        .as_array()
+        .and_then(|nodes| nodes.iter().find(|n| n["id"] == target))
+    else {
+        return Default::default();
+    };
+    let actions = lom_core::parallel::actions(node);
+    let effects = actions
+        .iter()
+        .filter(|n| n["type"] == "sound" && n["op"] != "fadeout" && n["kind"] != "env")
+        .map(|n| text(n, "name").to_owned())
+        .filter(|name| official_audio(name))
+        .collect();
+    let fading = actions
+        .iter()
+        .find(|n| n["type"] == "sound" && n["op"] == "fadeout");
+    let state = simulate_until(story, target, fading.is_none());
+    let ambience = state["env"]
+        .as_str()
+        .filter(|name| official_audio(name))
+        .map(str::to_owned);
+    crate::preview_sound::Cue {
+        effects,
+        fade: fading.map(|n| number(n, "seconds", SOUND_FADE_SECONDS).max(0.0)),
+        ambience,
+    }
+}
+/// `user:` audio belongs to the Host format, which this preview does not play.
+fn official_audio(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with("user:")
+}
+/// The export's default for `FadeOutEnvSound`.
+const SOUND_FADE_SECONDS: f64 = 1.0;
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
@@ -489,7 +531,8 @@ pub fn playback_duration(node: &Value) -> f64 {
             "wait" => number(action, "seconds", 0.0),
             "transition" => PREVIEW_TRANSITION_SECONDS,
             "background" | "custom_cg" | "overlay" => number(action, "fade", 0.0),
-            "music" | "sound" if action["op"] == "fadeout" => number(action, "seconds", 2.0),
+            "music" if action["op"] == "fadeout" => number(action, "seconds", 2.0),
+            "sound" if action["op"] == "fadeout" => number(action, "seconds", SOUND_FADE_SECONDS),
             _ => 0.0,
         }
         .max(0.0)
@@ -504,7 +547,7 @@ pub fn playback_duration(node: &Value) -> f64 {
         match text(node, "type") {
             "flag" | "game_flag" => 0.0,
             "sound" if node["op"] != "fadeout" => 0.0,
-            "music" if node["op"] == "fadeout" => duration(node).max(0.1),
+            "music" | "sound" if node["op"] == "fadeout" => duration(node).max(0.1),
             "show" | "hide" | "move" | "offset" | "rotate" | "wait" | "transition" => {
                 duration(node).max(0.1)
             }
@@ -700,6 +743,39 @@ mod playback_regression_tests {
             let story = json!({"nodes":[{"id":"n","type":"say","character":"player","mode":mode}]});
             assert_eq!(simulate(&story, "n")["actors"], json!({}));
         }
+    }
+
+    #[test]
+    fn sound_cues_carry_effects_of_the_step_and_ambience_across_steps() {
+        let story = json!({"start":"rain","nodes":[
+            {"id":"rain","type":"sound","kind":"env","name":"雨天_001"},
+            {"id":"hit","type":"sound","kind":"sound","name":"打火石_001"},
+            {"id":"own","type":"sound","name":"user:own"},
+            {"id":"talk","type":"say","text":"line"},
+            {"id":"both","type":"parallel","actions":[
+                {"type":"sound","name":"Cymbal_001"},{"type":"sound","name":"Press_001"}]},
+            {"id":"fade","type":"sound","kind":"env","op":"fadeout","seconds":4.0},
+            {"id":"after","type":"say","text":"line"},
+            {"id":"bird","type":"sound","kind":"env","name":"鳥_001"},
+            {"id":"end","type":"end"}
+        ]});
+        let cue = |target| sound_cue(&story, target);
+        assert_eq!(cue("rain").ambience.as_deref(), Some("雨天_001"));
+        assert!(cue("rain").effects.is_empty());
+        assert_eq!(cue("hit").effects, ["打火石_001"]);
+        assert_eq!(cue("hit").ambience.as_deref(), Some("雨天_001"));
+        assert!(cue("own").effects.is_empty());
+        assert!(cue("talk").effects.is_empty());
+        assert_eq!(cue("both").effects, ["Cymbal_001", "Press_001"]);
+        assert_eq!(cue("fade").fade, Some(4.0));
+        assert_eq!(cue("fade").ambience.as_deref(), Some("雨天_001"));
+        assert!(cue("after").ambience.is_none());
+        assert_eq!(cue("bird").ambience.as_deref(), Some("鳥_001"));
+        assert!(cue("end").ambience.is_none());
+        assert_eq!(
+            playback_duration(&json!({"type":"sound","op":"fadeout"})),
+            1.0
+        );
     }
 
     #[test]
