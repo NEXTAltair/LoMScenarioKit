@@ -1,6 +1,8 @@
 // Copyright (C) 2026 NEXTAltair
 // GPL-3.0-only with the additional permission in the repository LICENSE-GAME-EXCEPTION.txt.
 //! Agent interface: JSON on stdout on every path, including invalid arguments.
+//! `lomc human` is the same protocol for screens the author operates (e.g. the local web app).
+//! Who made a change is decided by this entry point, never by a field in the request.
 use anyhow::{bail, ensure, Context, Result};
 use lom_core::{
     project::Project,
@@ -36,7 +38,7 @@ fn catalog() -> Value {
             "save",
             "checkout の document を保存する",
             true,
-            "revision, document{manifest,scenario,stories}",
+            "revision, document{manifest,scenario,stories}, comments?: [{story,node?,text,parent?}]（同じ保存に含める指摘）",
         ),
         (
             "edit",
@@ -140,7 +142,13 @@ fn validate(project: &Project) -> Result<()> {
     review::load(project)?;
     Ok(())
 }
-fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value> {
+fn entry_name(actor: Actor) -> &'static str {
+    match actor {
+        Actor::Agent => "agent",
+        Actor::Human => "human",
+    }
+}
+fn execute(command: &str, path: Option<PathBuf>, input: &Value, actor: Actor) -> Result<Value> {
     if command == "commands" {
         return Ok(catalog());
     }
@@ -168,7 +176,14 @@ fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value>
         }
     }
     let root = path.context("--project <制作フォルダ> を指定してください")?;
-    let name = optional(input, "name", "Codex");
+    let name = optional(
+        input,
+        "name",
+        match actor {
+            Actor::Agent => "Codex",
+            Actor::Human => "作者",
+        },
+    );
     let message = optional(input, "message", command);
     let dry_run = input["dry_run"].as_bool().unwrap_or(false);
     if command == "init" {
@@ -180,7 +195,7 @@ fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value>
         let token = if dry_run {
             store::revision(&p)?
         } else {
-            store::save(&mut p, &root, None, Actor::Agent, name, message)?
+            store::save(&mut p, &root, None, actor, name, message)?
         };
         return Ok(
             json!({"project":root,"revision":token,"document":store::document(&p),"dry_run":dry_run}),
@@ -253,7 +268,26 @@ fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value>
                             .context("stories がありません")?
                             .clone(),
                     )?;
-                    json!({})
+                    let comments = match input.get("comments") {
+                        None | Some(Value::Null) => vec![],
+                        Some(list) => list
+                            .as_array()
+                            .context("comments は配列が必要です")?
+                            .clone(),
+                    };
+                    let mut ids = Vec::new();
+                    for comment in &comments {
+                        ids.push(review::comment(
+                            &mut project,
+                            required(comment, "story")?,
+                            comment["node"].as_str(),
+                            required(comment, "text")?,
+                            comment["parent"].as_str(),
+                            actor,
+                            name,
+                        )?);
+                    }
+                    json!({"comments":ids})
                 }
                 "edit" => {
                     let story = required(input, "story")?;
@@ -274,7 +308,7 @@ fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value>
                     json!({"verdict":input["verdict"]})
                 }
                 "comment" => {
-                    json!({"id":review::comment(&mut project,required(input,"story")?,node,required(input,"text")?,input["parent"].as_str(),Actor::Agent,name)?})
+                    json!({"id":review::comment(&mut project,required(input,"story")?,node,required(input,"text")?,input["parent"].as_str(),actor,name)?})
                 }
                 "resolve" => {
                     review::resolve(
@@ -300,21 +334,15 @@ fn execute(command: &str, path: Option<PathBuf>, input: &Value) -> Result<Value>
             let revision = if dry_run {
                 token
             } else {
-                store::save(
-                    &mut project,
-                    &root,
-                    Some(expected),
-                    Actor::Agent,
-                    name,
-                    message,
-                )?
+                store::save(&mut project, &root, Some(expected), actor, name, message)?
             };
             return Ok(json!({"revision":revision,"result":result,"dry_run":dry_run}));
         }
     };
     Ok(json!({"revision":token,"result":data}))
 }
-pub fn run(args: &[String]) -> i32 {
+pub fn run(args: &[String], actor: Actor) -> i32 {
+    let entry = entry_name(actor);
     let command = args.first().map(String::as_str).unwrap_or("commands");
     let command = if ["--help", "-h"].contains(&command) {
         "commands"
@@ -362,7 +390,7 @@ pub fn run(args: &[String]) -> i32 {
             json!({})
         };
         ensure!(input.is_object(), "入力はJSONオブジェクトが必要です");
-        execute(command, project.clone(), &input)
+        execute(command, project.clone(), &input, actor)
     })();
     let mut code = 0;
     let (data, issues) = match response {
@@ -380,11 +408,11 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let mut next = vec![
-        json!({"argv":["lomc","agent","commands"],"reason":"利用可能な操作と入力を確認する","mutates":false}),
+        json!({"argv":["lomc",entry,"commands"],"reason":"利用可能な操作と入力を確認する","mutates":false}),
     ];
     if let Some(root) = project {
-        next.insert(0,json!({"argv":["lomc","agent","checkout","--project",root],"reason":"最新の内容と revision を取得し、指摘・変更の前提を確認する","mutates":false}));
-        next.push(json!({"argv":["lomc","agent","check","--project",root],"reason":"変更後に全章と書き出しを検査する","mutates":false}));
+        next.insert(0,json!({"argv":["lomc",entry,"checkout","--project",root],"reason":"最新の内容と revision を取得し、指摘・変更の前提を確認する","mutates":false}));
+        next.push(json!({"argv":["lomc",entry,"check","--project",root],"reason":"変更後に全章と書き出しを検査する","mutates":false}));
     }
     println!(
         "{}",
