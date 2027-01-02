@@ -2,6 +2,17 @@
   "package_format": 3,
   "story_schema": 2,
   "content_schema": 1,
+  "addon_nodes": {
+    "dice": {
+      "required": {
+        "dice": "idstr",
+        "results": "list"
+      },
+      "optional": {
+        "header": "str"
+      }
+    }
+  },
   "nodes": {
     "music": {
       "required": {

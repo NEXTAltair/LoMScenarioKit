@@ -1240,7 +1240,13 @@ fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
                 out.extend(["\telse".into(), ret(ctx.next), "\tend".into()]);
             }
         }
-        "dice" => out = emit_dice(node)?,
+        "dice" => {
+            anyhow::ensure!(
+                !crate::scenario_addon::is_addon_node(node),
+                "LoMScenarioAddon 用の dice ノードは MortalModHost へ書き出せません"
+            );
+            out = emit_dice(node)?
+        }
         "goto_scene" => {
             out.extend(["\tmod_stop_voice()".into(), "\tmod_hide_all()".into()]);
             let scene = s(node, "scene");

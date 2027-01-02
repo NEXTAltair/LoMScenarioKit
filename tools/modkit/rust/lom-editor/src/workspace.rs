@@ -2594,10 +2594,8 @@ impl App {
             preview::Action::Advance => preview::next_index(&story, self.selected),
             preview::Action::Choose(target) => {
                 let node = &story["nodes"][self.selected];
-                let offered = node["type"] == "choice"
-                    && node["options"].as_array().is_some_and(|options| {
-                        options.iter().any(|option| option["goto"] == target)
-                    });
+                let offered = preview::offered(node)
+                    .is_some_and(|options| options.iter().any(|option| option["goto"] == target));
                 story["nodes"]
                     .as_array()
                     .and_then(|nodes| nodes.iter().position(|n| offered && n["id"] == target))
@@ -2676,7 +2674,7 @@ impl App {
         }
         // Input waits are still active playback: keep music running while the
         // reader takes their time, including at a choice with a single target.
-        if preview::waits_for_click(node) || node["type"] == "choice" {
+        if preview::waits_for_click(node) || preview::offered(node).is_some() {
             return;
         }
         if node["type"] == "branch" {
@@ -6796,6 +6794,25 @@ mod application_regression_tests {
         app.tick_preview(false);
         assert_eq!(app.selected, 1);
         assert!(!app.preview_playing);
+    }
+    #[test]
+    fn preview_addon_dice_results_are_chosen_by_hand_and_lead_to_their_own_steps() {
+        for (chosen, index) in [("great", 1), ("ok", 2), ("bad", 3)] {
+            let mut app = preview_app(json!([
+                {"id":"roll","type":"dice","dice":"my_roll","results":[
+                    {"text":"A","goto":"great"},{"text":"B","goto":"ok"},{"text":"C","goto":"bad"}]},
+                {"id":"great","type":"end"},{"id":"ok","type":"end"},{"id":"bad","type":"end"}
+            ]));
+            let state = preview::simulate(&app.story(), "roll");
+            assert_eq!(state["choice"].as_array().unwrap().len(), 3);
+            app.resume_preview();
+            app.last_step = Instant::now() - Duration::from_secs(120);
+            app.tick_preview(false);
+            assert_eq!(app.selected, 0);
+            assert!(app.preview_playing);
+            app.preview_action(preview::Action::Choose(chosen.into()));
+            assert_eq!(app.selected, index);
+        }
     }
     #[test]
     fn preview_choices_require_a_button_and_continue_once_on_the_selected_route() {

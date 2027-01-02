@@ -29,8 +29,17 @@ pub const SUPPORTED: &[&str] = &[
     "rotate",
     "char_shake",
     "intro",
+    "dice",
     "end",
 ];
+/// Nodes that use the LoMScenarioAddon fields instead of the MortalModHost ones
+/// of the same type.
+pub fn is_addon_node(node: &Value) -> bool {
+    match string(node, "type", "") {
+        "dice" => node.get("dice").is_some() || node.get("results").is_some(),
+        _ => false,
+    }
+}
 /// `text.<language>.csv` at the root of a scenario folder.
 pub fn is_text_file(name: &str) -> bool {
     name.strip_prefix("text.")
@@ -205,6 +214,14 @@ pub fn compile_story(story: &Value) -> Result<String> {
                         code.push_str(&format!("runwait(mainui.Show{shown}({}{color}))\n",lua_str(key)));
                     }
                 }
+                "dice" => {
+                    fields(node,&["dice","results","header"])?;
+                    let results=node["results"].as_array().context("results がありません")?;
+                    let texts=results.iter().map(|r| q(r,"text","")).collect::<Vec<_>>().join(", ");
+                    code.push_str(&format!("local result = lsa.dice({}, {{ {texts} }})\n",q(node,"dice","")));
+                    for (i,result) in results.iter().enumerate() { code.push_str(&format!("if result == {} then {} end\n",i+1,jump(string(result,"goto","")))); }
+                    terminal=true;
+                }
                 "choice" => {
                     fields(node,&["dialog","options"])?;
                     ensure!(string(node,"dialog","Options")=="Options", "選択肢のダイアログは Options のみ対応しています");
@@ -345,11 +362,89 @@ pub fn output(project: &Project) -> Result<BTreeMap<String, Vec<u8>>> {
     }
     let language = string(config, "default_language", "ja");
     ensure!(language_code(language), "default_language が不正です");
-    files.insert(format!("text.{language}.csv"), b"# key,text\n".to_vec());
+    let text_file = format!("text.{language}.csv");
+    files.insert(text_file.clone(), b"# key,text\n".to_vec());
     files.insert("scenario.json".into(), crate::stable_json(config)?);
+    let generated = dice_texts(project, config)?;
     // Character and story pictures and texts already use the exported layout.
     files.extend(project.addon_files.clone());
+    add_texts(files.get_mut(&text_file).unwrap(), &generated)?;
     Ok(files)
+}
+
+/// Check every dice node against its definition and return the texts which the
+/// game screen needs for it.
+fn dice_texts(project: &Project, config: &Value) -> Result<Vec<(String, String)>> {
+    let mut texts = Vec::new();
+    for (story_id, story) in &project.stories {
+        for node in story["nodes"].as_array().into_iter().flatten() {
+            if node["type"] != "dice" {
+                continue;
+            }
+            let id = string(node, "dice", "");
+            let definition = config["dice"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|d| d["id"] == id)
+                .with_context(|| {
+                    format!(
+                        "章 {story_id}: サイコロ判定 {id} が scenario_addon の dice にありません"
+                    )
+                })?;
+            let defined = definition["results"].as_array().map_or(0, Vec::len);
+            let shown = node["results"].as_array().map_or(0, Vec::len);
+            ensure!(
+                defined == shown,
+                "章 {story_id}: サイコロ判定 {id} の結果は {defined} 個ですが、ノードには {shown} 個あります"
+            );
+            texts.push((
+                format!("DiceHeader/{id}"),
+                string(node, "header", id).to_owned(),
+            ));
+            // The breakdown on the dice screen names the project's own flags.
+            for add in definition["adds"].as_array().into_iter().flatten() {
+                let Some(flag) = add["flag"].as_str() else {
+                    continue;
+                };
+                let own = config["flags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|f| f == flag || f["id"] == flag);
+                if own {
+                    texts.push((format!("Flag/Name/{flag}"), flag.to_owned()));
+                }
+            }
+        }
+    }
+    Ok(texts)
+}
+
+/// Append generated rows. A row which the author wrote for the same key wins.
+fn add_texts(file: &mut Vec<u8>, rows: &[(String, String)]) -> Result<()> {
+    let mut keys: std::collections::BTreeSet<String> =
+        csv_rows(std::str::from_utf8(file).context("text.csv は UTF-8 が必要です")?)
+            .into_iter()
+            .filter_map(|row| row.into_iter().next())
+            .collect();
+    let quote = |s: &str| {
+        if s.contains([',', '"', '\r', '\n']) {
+            format!("\"{}\"", s.replace('"', "\"\""))
+        } else {
+            s.to_owned()
+        }
+    };
+    for (key, value) in rows {
+        if !keys.insert(key.clone()) {
+            continue;
+        }
+        if !file.is_empty() && !file.ends_with(b"\n") {
+            file.push(b'\n');
+        }
+        file.extend(format!("{},{}\n", quote(key), quote(value)).into_bytes());
+    }
+    Ok(())
 }
 
 /// Compile everything before touching the destination. Export only to a new folder.

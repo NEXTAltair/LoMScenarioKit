@@ -343,7 +343,16 @@ GUIが保存済みなら、CLIの更新を約2秒ごとに取り込みます。G
 
 ### 書き出せるノードと制限
 
-対応ノードは `scene`, `show`, `hide`, `move`, `face`, `focus`, `say`, `cg`, `choice`, `wait`, `game_flag`, `branch`, `music`, `sound`, `shake`, `shock`, `effect`, `offset`, `rotate`, `char_shake`, `intro`, `end` です。`say` はcharacter/narrative/center、`choice` はOptions、`branch` はflag_value/conditionに対応します。次の章への移動も変換します。
+対応ノードは `scene`, `show`, `hide`, `move`, `face`, `focus`, `say`, `cg`, `choice`, `wait`, `game_flag`, `branch`, `music`, `sound`, `shake`, `shock`, `effect`, `offset`, `rotate`, `char_shake`, `intro`, `dice`, `end` です。`say` はcharacter/narrative/center、`choice` はOptions、`branch` はflag_value/conditionに対応します。次の章への移動も変換します。
+
+`dice` は、`manifest.json` の `_editor.scenario_addon.dice` に置いた定義 ([scenario-guide.md](scenario-guide.md#dice-サイコロ判定)) を ID で参照し、結果ごとの文と行き先を書きます。結果の数は定義の `results` と同じにします。
+
+```json
+{"id":"roll","type":"dice","dice":"my_roll","header":"運試し",
+ "results":[{"text":"うまくいった","goto":"ok"},{"text":"しくじった","goto":"bad"}]}
+```
+
+`header` は画面の見出し (省略すると ID) です。書き出しは `text.<言語>.csv` に `DiceHeader/<ID>` と、加算に使う自作フラグの `Flag/Name/<フラグ>` を足します。制作プロジェクトの CSV に同じキーがあれば、その行を使います。プレビューはサイコロの演出を出さず、結果のボタンを選んで先へ進みます。
 
 `cg` (イベント挿絵) は `kind` が `picture`・`item`・`big` のものに対応し、`map`・`family`・`title` は拒否します。`action` は `show` / `hide` で、`hide` は同じ章の中で同じ `kind` の `show` の後に置きます。`key` には本編の挿絵のキー (`moneybag_001` など) か、制作フォルダの `pictures/<キー>.png` の名前を指定します。`big` の `color` は絵の後ろの色です (0 が白、1 が黒、2 が透明。省略時は 0)。Lua とサイズは[シナリオ制作ガイド](scenario-guide.md)のイベント CG を参照してください。
 

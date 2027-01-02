@@ -221,7 +221,9 @@ impl Catalog {
         }
     }
     pub fn new_node(&self, kind: &str, id: String) -> Value {
-        let mut node = self.schema["_NODE_DEFAULTS"][kind].clone();
+        let mut node = self
+            .addon_entry("_NODE_DEFAULTS", "ADDON_NODE_DEFAULTS", kind)
+            .clone();
         if !node.is_object() {
             node = json!({});
         }
@@ -231,6 +233,15 @@ impl Catalog {
             node["character"] = "player".into();
         }
         node
+    }
+    /// An Addon project edits some node types with its own fields.
+    fn addon_entry(&self, table: &str, addon_table: &str, kind: &str) -> &Value {
+        let addon = &self.schema[addon_table][kind];
+        if self.addon_target && !addon.is_null() {
+            addon
+        } else {
+            &self.schema[table][kind]
+        }
     }
     pub fn options(
         &self,
@@ -476,7 +487,7 @@ impl Catalog {
         story_ids: &[String],
     ) -> NodeFormResponse {
         let kind = node["type"].as_str().unwrap_or("").to_owned();
-        let fields = self.schema["NODE_SCHEMAS"][&kind]["fields"]
+        let fields = self.addon_entry("NODE_SCHEMAS", "ADDON_NODE_SCHEMAS", &kind)["fields"]
             .as_array()
             .cloned()
             .unwrap_or_default();
@@ -1089,6 +1100,7 @@ impl Catalog {
                         "options"
                         | "cases"
                         | "dice_bands"
+                        | "dice_results"
                         | "vars"
                         | "combat_talents"
                         | "battle_faction_list"
@@ -1475,6 +1487,7 @@ fn default_for(kind: &str) -> Value {
         "options"
         | "cases"
         | "dice_bands"
+        | "dice_results"
         | "vars"
         | "combat_talents"
         | "battle_faction_list"
@@ -1489,7 +1502,7 @@ fn row_template(kind: &str) -> Value {
     match kind {
         "options" => json!({"text":"新选项","goto":""}),
         "cases" => json!({"value":1,"goto":""}),
-        "dice_bands" => json!({"text":"结果","goto":""}),
+        "dice_bands" | "dice_results" => json!({"text":"结果","goto":""}),
         "vars" => json!({"name":"","value":""}),
         "combat_talents" => json!({"key":"","level":1}),
         "battle_faction_list" => json!({"id":"","people":1}),
@@ -1571,6 +1584,7 @@ fn array_editor(
                                     ("options", "text")
                                         | ("cases", "value")
                                         | ("dice_bands", "text" | "upper")
+                                        | ("dice_results", "text")
                                         | ("vars", "name" | "value")
                                 );
                                 let label = if required {

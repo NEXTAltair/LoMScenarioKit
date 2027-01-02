@@ -861,6 +861,12 @@
     "stage-fire",
     "stage-blurdim"
   ],
+  "ADDON_NODE_SCHEMAS": {
+    "dice": {"label": "骰子检定", "fields": [["dice", "检定 ID", "line", false], ["header", "检定标题", "line", true], ["results", "结果分段", "dice_results", false]]}
+  },
+  "ADDON_NODE_DEFAULTS": {
+    "dice": {"dice": "", "results": [{"text": "失败", "goto": ""}, {"text": "成功", "goto": ""}]}
+  },
   "NODE_SCHEMAS": {
     "music": {
       "label": "播放音乐",

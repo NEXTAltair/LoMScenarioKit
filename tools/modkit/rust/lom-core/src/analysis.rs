@@ -75,8 +75,10 @@ pub fn successors(story: &Value, index: usize) -> Vec<String> {
             }
         }
         "dice" => {
-            for band in node["bands"].as_array().into_iter().flatten() {
-                add(&band["goto"]);
+            for key in ["bands", "results"] {
+                for band in node[key].as_array().into_iter().flatten() {
+                    add(&band["goto"]);
+                }
             }
             for opt in node["options"].as_array().into_iter().flatten() {
                 for key in ["goto_大成功", "goto_成功", "goto_失败"] {

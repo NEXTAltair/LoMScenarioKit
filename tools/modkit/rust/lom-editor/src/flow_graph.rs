@@ -332,7 +332,7 @@ fn summary(project: &Project, node: &Value) -> String {
             return text(node, key).into();
         }
     }
-    for key in ["options", "cases", "bands"] {
+    for key in ["options", "cases", "bands", "results"] {
         if let Some(rows) = node[key].as_array() {
             return crate::i18n::text("{arg0} 条分支", &[("arg0", format!("{}", rows.len()))]);
         }
