@@ -166,8 +166,8 @@ pub fn comment(
     name: &str,
 ) -> Result<String> {
     ensure!(
-        !text.trim().is_empty() && text.chars().count() <= 20_000,
-        "コメントは1〜20000文字で入力してください"
+        !text.trim().is_empty() && text.chars().count() <= 200_000,
+        "コメントは1〜200000文字で入力してください"
     );
     ensure!(
         !name.trim().is_empty() && name.chars().count() <= 100,
@@ -385,6 +385,14 @@ mod tests {
                 .len(),
             2
         );
+    }
+    #[test]
+    fn comment_length_is_limited_by_characters() {
+        let mut p = Project::new();
+        let mut post = |text: &str| comment(&mut p, "main", None, text, None, Actor::Human, "作者");
+        post(&"あ".repeat(200_000)).unwrap();
+        assert!(post(&"あ".repeat(200_001)).is_err());
+        assert!(post(" ").is_err());
     }
     #[test]
     fn markdown_headings_search_and_fenced_code() {
