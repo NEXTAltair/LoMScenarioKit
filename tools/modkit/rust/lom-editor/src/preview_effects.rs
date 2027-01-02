@@ -9,6 +9,8 @@ use std::{
 };
 
 const INDEX: &str = "index.json";
+/// About 120 MB of 640x360 frames: several effects of one step, each looping.
+const KEPT_FRAMES: usize = 128;
 
 /// Where a capture is written, in the order they are searched.
 pub fn capture_folders(game: &Path) -> Vec<PathBuf> {
@@ -38,8 +40,9 @@ struct Clip {
 pub struct Effects {
     pub folders: Vec<PathBuf>,
     indexes: BTreeMap<PathBuf, (Option<SystemTime>, Value)>,
-    /// Decoded frames of the effect which was drawn last.
-    textures: BTreeMap<PathBuf, egui::TextureHandle>,
+    /// Decoded frames with the draw which used each last.
+    textures: BTreeMap<PathBuf, (u64, egui::TextureHandle)>,
+    draws: u64,
 }
 
 impl Effects {
@@ -116,22 +119,24 @@ impl Effects {
             }
         };
         let path = clip.folder.join(format!("{frame:04}.png"));
+        self.draws += 1;
         if !self.textures.contains_key(&path) {
             let Some(image) = load(&path) else {
                 return false;
             };
-            if self
-                .textures
-                .keys()
-                .next()
-                .is_some_and(|other| other.parent() != path.parent())
-            {
-                self.textures.clear();
+            if self.textures.len() >= KEPT_FRAMES {
+                let oldest = self.textures.iter().min_by_key(|(_, (used, _))| *used);
+                if let Some(oldest) = oldest.map(|(key, _)| key.clone()) {
+                    self.textures.remove(&oldest);
+                }
             }
             let texture =
                 ctx.load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR);
-            self.textures.insert(path.clone(), texture);
+            self.textures.insert(path.clone(), (0, texture));
         }
+        let (used, texture) = self.textures.get_mut(&path).unwrap();
+        *used = self.draws;
+        let texture = texture.id();
         let number = |key: &str, default: f64| node[key].as_f64().unwrap_or(default) as f32;
         // The stage is 19.2x10.8 world units. The frame was taken with the
         // effect at (0, 0), and `a`/`b` scale it about that point.
@@ -154,7 +159,7 @@ impl Effects {
             std::mem::swap(&mut uv.min.y, &mut uv.max.y);
         }
         painter.with_clip_rect(stage).image(
-            self.textures[&path].id(),
+            texture,
             Rect::from_two_pos(first, second),
             uv,
             Color32::WHITE,
@@ -266,6 +271,39 @@ mod tests {
         );
         assert_eq!(effects.seconds("Once_001"), Some(0.3));
         assert_eq!(effects.seconds("Loop_001"), None);
+    }
+
+    #[test]
+    fn effects_drawn_together_keep_their_frames() {
+        let temp = capture();
+        let mut effects = Effects {
+            folders: vec![temp.path().to_owned()],
+            ..Default::default()
+        };
+        let context = egui::Context::default();
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let output = context.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let stage = Rect::from_min_size(Pos2::ZERO, Vec2::new(192.0, 108.0));
+                    for name in ["Once_001", "Loop_001"] {
+                        effects.draw(ctx, ui.painter(), &json!({"name":name}), stage, None);
+                    }
+                });
+            });
+            ids.push(
+                output
+                    .shapes
+                    .into_iter()
+                    .filter_map(|s| match s.shape {
+                        egui::Shape::Mesh(mesh) => Some(mesh.texture_id),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            );
+        }
+        assert_eq!(effects.textures.len(), 2);
+        assert_eq!(ids[0], ids[1]);
     }
 
     #[test]
