@@ -265,7 +265,7 @@
   "field.a": "パラメータ a",
   "field.b": "パラメータ b",
   "field.c": "パラメータ c",
-  "field.play": "演出を止める",
+  "field.play": "再生する（オフで停止）",
   "field.phase": "フェードイン／アウト",
   "field.dir": "掃引方向",
   "field.active": "有効",

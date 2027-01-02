@@ -265,7 +265,7 @@
   "field.a": "参数 a",
   "field.b": "参数 b",
   "field.c": "参数 c",
-  "field.play": "停止特效",
+  "field.play": "播放特效（关闭则停止）",
   "field.phase": "淡入/淡出",
   "field.dir": "扫动方向",
   "field.active": "启用",

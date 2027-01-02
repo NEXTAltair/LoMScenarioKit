@@ -1129,6 +1129,7 @@ pub struct Preview {
     cache: BTreeMap<String, Cached>,
     tick: u64,
     pub extract_requested: bool,
+    pub effects: crate::preview_effects::Effects,
 }
 impl Preview {
     pub fn new(_repo: &Path) -> Self {
@@ -1151,6 +1152,7 @@ impl Preview {
             cache: BTreeMap::new(),
             tick: 0,
             extract_requested: false,
+            effects: Default::default(),
         }
     }
     pub fn set_library(&mut self, path: &Path) -> anyhow::Result<()> {
@@ -1531,8 +1533,11 @@ impl Preview {
             }
         }
         for action in lom_core::parallel::actions(node) {
-            // The VFX images are not extracted: mark where and what plays.
-            if action["type"] == "effect" && action["play"] != false {
+            // Without captured frames, mark where and what plays.
+            if action["type"] == "effect"
+                && action["play"] != false
+                && !self.effects.draw(&ctx, &painter, action, rect, elapsed)
+            {
                 effect_marker(&painter, action, rect);
             }
         }

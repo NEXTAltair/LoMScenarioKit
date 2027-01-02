@@ -187,7 +187,7 @@
   "field.a": "Parameter a",
   "field.b": "Parameter b",
   "field.c": "Parameter c",
-  "field.play": "Stop effect",
+  "field.play": "Play (off: stop)",
   "field.phase": "Fade direction",
   "field.dir": "Sweep direction",
   "field.active": "Enabled",

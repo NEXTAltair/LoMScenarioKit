@@ -2706,6 +2706,14 @@ impl App {
             self.tick_preview(waiting_for_music);
         }
     }
+    /// A step with a captured effect lasts until the effect has run once.
+    fn step_duration(&mut self, node: &Value) -> f64 {
+        lom_core::parallel::actions(node)
+            .iter()
+            .filter(|action| action["type"] == "effect" && action["play"] != false)
+            .filter_map(|action| self.preview.effects.seconds(action["name"].as_str()?))
+            .fold(preview::playback_duration(node), f64::max)
+    }
     fn tick_preview(&mut self, waiting_for_music: bool) {
         if !self.preview_playing {
             return;
@@ -2735,7 +2743,7 @@ impl App {
         if preview::branching(node) {
             self.pause_preview();
             self.status = tr("条件分岔需要确认，请在左侧选择要预览的后续步骤");
-        } else if self.last_step.elapsed().as_secs_f64() >= preview::playback_duration(node) {
+        } else if self.last_step.elapsed().as_secs_f64() >= self.step_duration(node) {
             if let Some(index) = preview::next_index(&story, self.selected) {
                 self.advance_preview(&story, index);
             } else {
@@ -2933,6 +2941,8 @@ impl App {
                                 }
                             });
                         self.sync_preview_selection();
+                        self.preview.effects.folders =
+                            crate::preview_effects::capture_folders(self.tools_panel.game_folder());
                         let elapsed = if self.preview_playing {
                             Some(self.last_step.elapsed().as_secs_f64())
                         } else {

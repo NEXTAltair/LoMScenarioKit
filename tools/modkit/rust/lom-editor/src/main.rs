@@ -10,6 +10,7 @@ mod i18n;
 mod macos_window;
 mod persistence;
 mod preview;
+mod preview_effects;
 mod shell;
 mod tool_report;
 mod tools_panel;
