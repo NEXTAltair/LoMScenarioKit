@@ -373,7 +373,7 @@ namespace LoMScenarioAddon
 
         /// <summary>
         /// イベント CG (mainui.ShowPicture / ShowBigPicture / ShowItemPicture のキー)。pictures/&lt;キー&gt;.png。
-        /// 本編は元の大きさで表示する (ShowPicture 480x700、ShowBigPicture 1920x1080、ShowItemPicture 312x300 など)。
+        /// 本編の枠に縦横比を保って収まる大きさで表示される (1920x1080 で ShowPicture 400x588、ShowItemPicture 400x400、ShowBigPicture は全画面)。
         /// </summary>
         public Sprite GetPicture(string key)
         {
