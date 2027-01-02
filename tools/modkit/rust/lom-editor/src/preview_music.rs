@@ -336,6 +336,24 @@ fn user_audio(project: &Project, name: &str) -> Result<(tempfile::TempDir, PathB
     anyhow::bail!("{}: {name}", tr("找不到音乐文件"))
 }
 
+#[cfg(all(test, unix))]
+impl Music {
+    /// A track that is already prepared, played by a stand-in for FFplay.
+    pub(crate) fn stand_in(cue: Cue, ready: PathBuf, program: PathBuf) -> Self {
+        let mut music = Self {
+            cue: Some(cue),
+            ready: Some(ready),
+            ..Self::default()
+        };
+        music.player.test_program = Some(program);
+        music
+    }
+
+    pub(crate) fn playing(&self) -> bool {
+        self.player.playing()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
