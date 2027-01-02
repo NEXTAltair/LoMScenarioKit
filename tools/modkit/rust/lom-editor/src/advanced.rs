@@ -81,7 +81,7 @@ fn ref_kind(h: &editing::SearchHit) -> &str {
     match h.category.as_str() {
         "story" => "story",
         "node" => "node",
-        "goto" if h.field == "next_script" => "story",
+        "goto" if matches!(h.field.as_str(), "next_script" | "return_story") => "story",
         "goto" => "node",
         "voice" | "image" | "content_ref" => "content",
         other => other,

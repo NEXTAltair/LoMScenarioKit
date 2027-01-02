@@ -156,6 +156,7 @@
     ]
   ],
   "ENUM_SETS_SRC": {
+    "addon_combat_mode": [["Combat", "决斗"], ["Battle", "集团战"]],
     "player_appearance": [
       [
         "game",
@@ -862,9 +863,11 @@
     "stage-blurdim"
   ],
   "ADDON_NODE_SCHEMAS": {
+    "combat": {"label": "决斗（一对一）", "fields": [["duel", "决斗 ID", "line", false], ["return_story", "返回章节", "story_ref", false], ["mode", "战斗类型", "enum:addon_combat_mode", true]]},
     "dice": {"label": "骰子检定", "fields": [["dice", "检定 ID", "line", false], ["header", "检定标题", "line", true], ["results", "结果分段", "dice_results", false]]}
   },
   "ADDON_NODE_DEFAULTS": {
+    "combat": {"duel": "", "return_story": ""},
     "dice": {"dice": "", "results": [{"text": "失败", "goto": ""}, {"text": "成功", "goto": ""}]}
   },
   "NODE_SCHEMAS": {

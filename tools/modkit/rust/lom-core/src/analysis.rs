@@ -144,10 +144,13 @@ fn project_graph(stories: &BTreeMap<String, Value>) -> Graph {
                 .iter()
                 .map(|id| node_key(sid, id))
                 .collect();
-            if text(n, "type") == "end" {
-                if let Some(next) = stories.get(text(n, "next_script")) {
-                    successors.insert(node_key(text(n, "next_script"), text(next, "start")));
-                }
+            let link = match text(n, "type") {
+                "end" => text(n, "next_script"),
+                "combat" => text(n, "return_story"),
+                _ => "",
+            };
+            if let Some(next) = stories.get(link) {
+                successors.insert(node_key(link, text(next, "start")));
             }
             graph.insert(node_key(sid, text(n, "id")), successors);
         }
