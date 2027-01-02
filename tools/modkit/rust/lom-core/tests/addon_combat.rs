@@ -86,3 +86,22 @@ fn addon_fights_are_not_written_for_the_host_format() {
         "{error:#}"
     );
 }
+
+#[test]
+fn a_saved_project_can_be_opened_and_checked_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("project");
+    let mut p = project();
+    workspace_store::save(
+        &mut p,
+        &folder,
+        None,
+        lom_core::review::Actor::Agent,
+        "test",
+        "save",
+    )
+    .unwrap();
+    let (loaded, _) = workspace_store::read(&folder).unwrap();
+    assert_eq!(loaded.stories["main"]["nodes"], p.stories["main"]["nodes"]);
+    scenario_addon::output(&loaded).unwrap();
+}
