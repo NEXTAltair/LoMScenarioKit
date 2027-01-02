@@ -377,7 +377,7 @@ GUIが保存済みなら、CLIの更新を約2秒ごとに取り込みます。G
 | `char_shake` 立ち絵の振動 | `character`、`duration` (1)、`angle` (30)、`vibrato` (30) | 足元を中心に ±`angle` 度で振れる。`vibrato` は振動の細かさ。その秒数だけ待つ | 同じ |
 | `offset` 相対移動 | `character`、`x`、`y`、`duration` | 今の位置から移動して待つ。1920x1080 基準の px で、`x` は右、`y` は上が正 | 同じ |
 | `rotate` 回転 | `character`、`angle`、`duration` | 足元を中心に `angle` 度へ傾ける (正は反時計回り)。その秒数だけ待つ | 同じ |
-| `effect` VFX | `name`、`x` (0)、`y` (0)、`a` (1)、`b` (1)、`c` (1)、`play` (true) | `x`・`y` は画面中央が 0 で上が正、1 が 100px。`a`・`b` は横と縦の拡大率、`c` は 1 で同じ名前の演出を使い回す。`play: false` は停止。次のステップは待たない | 位置と名前の印を出す (VFXの絵は再現しない) |
+| `effect` VFX | `name`、`x` (0)、`y` (0)、`a` (1)、`b` (1)、`c` (1)、`play` (true) | `x`・`y` は画面中央が 0 で上が正、1 が 100px。`a`・`b` は横と縦の拡大率、`c` は 1 で同じ名前の演出を使い回す。`play: false` は停止。次のステップは待たない | 撮影したコマがあれば絵で再生し、無ければ位置と名前の印を出す ([下に説明](#vfx-をプレビューで再生する)) |
 
 揺れ方の乱数やゲーム側の補間はプレビューと一致しません。
 
@@ -390,6 +390,16 @@ MortalModHostの `user:` 素材、ボイス、専用ノードや未対応のフ�
 ```sh
 dotnet run --project src/LoMScenarioTool -f net11.0 -- check /tmp/my-scenario-export --no-pause
 ```
+
+### VFX をプレビューで再生する
+
+本編の VFX は静止画ではないので、ゲーム自身に描かせてコマ画像にします。撮ったコマはゲームの著作物なので、配布物に入れたり公開したりしないでください。
+
+1. `BepInEx/config/lom.scenarioaddon.cfg` の `[Debug]` で `CaptureEffects = true` にします (確認用の `LoMDev` でも、普段の `BepInEx` でも撮れます)。
+2. ゲームを起動して会話の画面に入り、**そのまま数分待ちます**。会話を進めて画面が変わると、撮影はそこで止まります。
+3. `BepInEx/LogOutput/LoMScenarioAddon/Addon.log` に `effect capture: finished` と出たら終わりです。設定は自動で `false` に戻ります。
+
+コマは `BepInEx/LoMScenarioAddon/reference/effects/` に保存され (全部で 150MB ほど)、エディターは「ゲームのフォルダ」の下と、その `LoMDev/` の下を順に探します。プレビューは位置 `x`・`y` と拡大率 `a`・`b` を反映します。背景に光を足すだけの演出は、加算で重ねます。
 
 `lomc agent check` はゲーム側の全設定や素材の検査を置き換えません。ゲーム内でのイベント発生や演出は別途確認してください。
 

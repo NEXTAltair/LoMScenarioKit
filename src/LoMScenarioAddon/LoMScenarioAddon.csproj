@@ -31,6 +31,9 @@
     <Reference Include="Mortal.Battle"><HintPath>$(ManagedDir)/Mortal.Battle.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mortal.Combat"><HintPath>$(ManagedDir)/Mortal.Combat.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.UI"><HintPath>$(ManagedDir)/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(ManagedDir)/UnityEngine.ParticleSystemModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(ManagedDir)/Unity.RenderPipelines.Core.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime"><HintPath>$(ManagedDir)/Unity.RenderPipelines.Universal.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mortal.Core"><HintPath>$(ManagedDir)/Mortal.Core.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mortal.Free"><HintPath>$(ManagedDir)/Mortal.Free.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mortal.Story"><HintPath>$(ManagedDir)/Mortal.Story.dll</HintPath><Private>false</Private></Reference>

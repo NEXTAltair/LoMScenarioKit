@@ -265,7 +265,7 @@
   "field.a": "인자 a",
   "field.b": "인자 b",
   "field.c": "인자 c",
-  "field.play": "연출 중지",
+  "field.play": "재생 (끄면 정지)",
   "field.phase": "페이드인／아웃",
   "field.dir": "쓸기 방향",
   "field.active": "사용",

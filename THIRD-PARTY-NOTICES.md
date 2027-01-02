@@ -42,6 +42,8 @@ BepInEx、Harmony、Mono.Cecil、およびゲームに含まれる Unity・Wwise
 
 [mohui666/lom_modkit](https://github.com/mohui666/lom_modkit) のコミット `d653943` から、Wwise の効果音バンクを読む `tools/wwise_preview.py` (`tools/modkit/tools/wwise_preview.py` へ。音量・音程の適用部分は除く) と、その合成テスト用バンクを作る `tools/tests/test_wwise_preview.py` の一部を移植しています (MIT)。
 
+同じコミット `d653943` の `runtime/MortalModHost/src/EffectPreviewCapture.cs` を元に、本編の演出をコマ画像にする `src/LoMScenarioAddon/EffectCapture.cs` を作っています (MIT。撮影と透明度の復元の方法を移植)。撮ったコマはゲームの著作物なので同梱しません。
+
 互換経路に同梱するUnity Doorstop 4.3.0にはLGPL-2.1が適用されます。[元の表示](tools/modkit/editor/assets/doorstop/README.md)、ライセンス全文、対応するソースZIPを同じディレクトリへ保持しています。Addon制作プロジェクトではDoorstop/Hostの導入処理は使いません。
 
 ACからは資料・判定・引用付きコメント・履歴の機能を参考にしました。ACのHTML/CSSとWebサーバーのコードは取り込んでいません。

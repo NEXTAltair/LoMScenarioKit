@@ -31,6 +31,8 @@ namespace LoMScenarioAddon
         private ConfigEntry<KeyCode> _toggleActiveKey;
         private ConfigEntry<string> _language;
         private static ConfigEntry<bool> _exportReference;
+        private static ConfigEntry<bool> _captureEffects;
+        private static Plugin _instance;
         private ConfigEntry<bool> _exportDuelReference;
         private ConfigEntry<bool> _checkUpdate;
         private float _nextPoll;
@@ -38,6 +40,7 @@ namespace LoMScenarioAddon
 
         private void Awake()
         {
+            _instance = this;
             Log = LogSettings.Open("Addon", Logger);
             // 試作・確認用のキー。F キーは日本語化 MOD (ルビ F5〜F7、フォント F7〜F12) と Binarizer (F1〜F6)、
             // Ctrl は会話スキップが使うので避ける。配布時に誤爆しないよう既定は無効 (None)。
@@ -52,6 +55,10 @@ namespace LoMScenarioAddon
                 "ゲームの著作物なので再配布しない");
             _exportDuelReference = Config.Bind("Debug", "ExportDuelReference", false,
                 "true にすると、次に決闘の画面へ入ったときに公式の決闘・敵・背景・効果の名前の一覧を同じフォルダへ書き出す (書き出すと false に戻る)");
+
+            _captureEffects = Config.Bind("Debug", "CaptureEffects", false,
+                "true にすると、次に会話の画面へ入ったときに本編の演出 (VFX) をコマ画像にして BepInEx/LoMScenarioAddon/reference/effects へ書き出す (始めると false に戻る)。" +
+                "数分かかるので、終わったとログに出るまで会話を進めない。制作エディターのプレビューが使う。ゲームの著作物なので再配布しない");
 
             _checkUpdate = Config.Bind("Title", "CheckUpdate", true,
                 "タイトル画面で、シナリオの新しい版が出ているかを GitHub に問い合わせる。シナリオの作者が問い合わせ先を書いているときだけ動く。false にすると通信しない");
@@ -113,6 +120,11 @@ namespace LoMScenarioAddon
         /// <summary>会話の画面に入ったとき。設定されていれば公式データを一度だけ書き出す。</summary>
         internal static void OnStoryScene(CheckPointManager checkpoints)
         {
+            if (_captureEffects.Value && _instance != null)
+            {
+                _captureEffects.Value = false;
+                EffectCapture.Start(_instance);
+            }
             if (checkpoints == null || !_exportReference.Value)
                 return;
             _exportReference.Value = false;
