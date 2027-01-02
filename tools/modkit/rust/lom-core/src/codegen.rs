@@ -654,6 +654,8 @@ fn emit(node: &Value, ctx: &Context<'_>) -> Result<Vec<String>> {
                     n(node, "vibrato", json!(30)),
                 ],
             ));
+            // The next stage command would cut the shake off.
+            out.push(wait(n(node, "duration", json!(1))));
         }
         "mask" => out.push(format!("\tos_mask.Show({})", b(node, "show", false))),
         "intro" => {

@@ -254,7 +254,7 @@ pub fn compile_story(story: &Value) -> Result<String> {
                     if kind=="effect" { ensure!(!string(node,"name","").is_empty(), "effect の name を指定してください"); }
                     for line in crate::codegen::stage_effect(node)? { code.push_str(line.trim_start()); code.push('\n'); }
                     // The next stage command cuts these off, so the export waits for them.
-                    let default = match kind { "shock" => Some(0.5), "rotate" => Some(0.0), "char_shake" => Some(1.0), _ => None };
+                    let default = match kind { "shock" => Some(0.5), "rotate" => Some(0.0), _ => None };
                     if let Some(default) = default { code.push_str(&format!("wait({})\n",number(node,"duration",default))); }
                 }
                 "intro" => {
@@ -484,5 +484,15 @@ mod tests {
             let story = serde_json::json!({"id":"chapter","start":"a","nodes":[node, {"id":"end","type":"end"}]});
             assert!(compile_story(&story).is_err(), "{story}");
         }
+    }
+
+    #[test]
+    fn the_shared_generator_waits_for_a_portrait_shake_once() {
+        let node = serde_json::json!({"type":"char_shake","character":"player","duration":2});
+        let host = crate::codegen::stage_effect(&node).unwrap();
+        assert_eq!(host.last().map(|line| line.trim()), Some("wait(2)"));
+        let story = serde_json::json!({"id":"chapter","start":"a","nodes":[
+            {"id":"a","type":"char_shake","character":"player","duration":2},{"id":"end","type":"end"}]});
+        assert_eq!(compile_story(&story).unwrap().matches("wait(2)").count(), 1);
     }
 }
