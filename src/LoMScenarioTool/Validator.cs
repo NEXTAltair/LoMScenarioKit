@@ -674,7 +674,7 @@ namespace LoMScenarioTool
                 if (size == null)
                     _r.Error(rel, "PNG として読めない");
                 else if (name != _m.LineMark && _m.MapPoints.All(m => m.Image != name) && !new[] { (480, 700), (1920, 1080), (312, 300), (520, 520) }.Contains(size.Value))
-                    _r.Info(rel, $"{size.Value.W}x{size.Value.H} (元の大きさで表示される。本編は ShowPicture 480x700 / ShowBigPicture 1920x1080 / ShowItemPicture 312x300・520x520)");
+                    _r.Info(rel, $"{size.Value.W}x{size.Value.H} (本編の枠に縦横比を保って収まる大きさで表示され、小さい絵は拡大される。本編の絵は ShowPicture 480x700 / ShowBigPicture 1920x1080 / ShowItemPicture 312x300・520x520)");
             }
         }
 
