@@ -15,6 +15,7 @@ $bepInEx = Join-Path $PSScriptRoot 'BepInEx'
 $incoming = "$SaveDir.lomdev-restore"
 $outgoing = "$SaveDir.lomdev-test"
 $parked = "$SaveDir.lomdev-normal"
+$trash = "$SaveDir.lomdev-trash"
 $devSave = Join-Path $PSScriptRoot 'saves'
 $devSavePrevious = Join-Path $PSScriptRoot 'saves-previous'
 
@@ -41,6 +42,7 @@ function Move-Retry($from, $to) {
 
 # ゲームの保存先から外した確認用のセーブを LoMDev へ移す。1つ前の状態も残す。
 function Save-DevSave {
+    if (Test-Path -LiteralPath $trash) { Remove-Item -LiteralPath $trash -Recurse -Force }
     if (Test-Path -LiteralPath $outgoing) {
         $partial = Join-Path $store 'partial'
         Copy-Verified $outgoing $partial
@@ -49,7 +51,9 @@ function Save-DevSave {
             Move-Retry $devSave $devSavePrevious
         }
         Move-Retry $partial $devSave
-        Remove-Item -LiteralPath $outgoing -Recurse -Force
+        # 消している途中で止まっても、欠けたセーブを次回取り込まないよう、先に名前を変える。
+        Move-Retry $outgoing $trash
+        Remove-Item -LiteralPath $trash -Recurse -Force
     }
 }
 

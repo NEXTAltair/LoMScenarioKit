@@ -116,6 +116,18 @@ class DevInstanceTests(unittest.TestCase):
     def test_interrupted_while_restoring(self):
         self.interrupted(False, True)
 
+    def test_half_deleted_leftover_does_not_replace_dev_save(self):
+        (self.dev / "save-backup").mkdir()
+        (self.dev / "save-backup/in-progress.txt").write_text("x")
+        trash = self.save.with_name(self.save.name + ".lomdev-trash")
+        for folder, text in [(self.dev / "saves", "complete"), (trash, "partial")]:
+            (folder / "slot").mkdir(parents=True)
+            (folder / "slot/Save.dat").write_text(text)
+        self.assertEqual(self.launch("", "-RestoreOnly").returncode, 0)
+        self.assert_normal_save()
+        self.assertEqual((self.dev / "saves/slot/Save.dat").read_text(), "complete")
+        self.assertFalse(trash.exists())
+
     def test_interrupted_before_switching_keeps_normal_save(self):
         (self.dev / "save-backup").mkdir()
         (self.dev / "save-backup/in-progress.txt").write_text("x")
