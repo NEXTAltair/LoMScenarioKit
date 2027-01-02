@@ -100,6 +100,24 @@ struct Ambience {
     player: Player,
     started: Option<Instant>,
     position: f64,
+    /// Reported once; silent until a pause, a reset or another fade.
+    failed: bool,
+}
+
+fn play_ambience(
+    ambience: &mut Ambience,
+    choices: Option<&[Choice]>,
+    fade: Option<f64>,
+) -> Result<()> {
+    ambience.player.update()?;
+    if let (Some(choices), false) = (choices, ambience.player.playing()) {
+        let choice = &choices[0];
+        ambience
+            .player
+            .play_cue(&choice.file, ambience.position, fade, true, &choice.tone())?;
+        ambience.started = Some(Instant::now());
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -132,6 +150,9 @@ impl Sounds {
         self.pending.clear();
         self.jobs.clear();
         self.hold_ambience();
+        if let Some(ambience) = &mut self.ambience {
+            ambience.failed = false;
+        }
     }
 
     pub fn preparing(&self) -> bool {
@@ -189,6 +210,12 @@ impl Sounds {
             self.step = Some(step);
             self.pending = cue.effects.clone();
         }
+        // Moving on abandons the sounds nobody waits for any more.
+        let wanted = &self.pending;
+        self.jobs.retain(|(kind, name), _| match *kind {
+            "env" => cue.ambience.as_ref() == Some(name),
+            _ => wanted.contains(name),
+        });
         let pending = std::mem::take(&mut self.pending);
         for name in pending {
             match self.choices(("sound", name.clone()), game, cache) {
@@ -238,33 +265,28 @@ impl Sounds {
                 player: self.player(),
                 started: None,
                 position: 0.0,
+                failed: false,
             });
         }
         if self.ambience.as_ref().is_some_and(|a| a.fade != cue.fade) {
             self.hold_ambience();
+            self.ambience.as_mut().unwrap().failed = false;
         }
         let choices = self.choices(("env", name.clone()), game, cache)?;
         let ambience = self.ambience.as_mut().unwrap();
         ambience.fade = cue.fade;
+        if ambience.failed {
+            return Ok(());
+        }
         let fade = cue.fade.map(|seconds| (seconds - elapsed).max(0.0));
         if fade == Some(0.0) {
             ambience.player.stop();
             ambience.started = None;
             return Ok(());
         }
-        ambience.player.update()?;
-        if let (Some(choices), false) = (choices, ambience.player.playing()) {
-            let choice = &choices[0];
-            ambience.player.play_cue(
-                &choice.file,
-                ambience.position,
-                fade,
-                true,
-                &choice.tone(),
-            )?;
-            ambience.started = Some(Instant::now());
-        }
-        Ok(())
+        let played = play_ambience(ambience, choices.as_deref(), fade);
+        ambience.failed = played.is_err();
+        played
     }
 
     /// The prepared files of a sound, or `None` while the extractor runs. A
@@ -478,6 +500,57 @@ mod tests {
         assert!(sync(1).is_err());
         assert!(!sync(1).unwrap());
         assert!(!sync(2).unwrap());
+    }
+
+    #[test]
+    fn a_player_that_fails_is_not_restarted_every_frame() {
+        let mut f = fixture();
+        let program = f.temp.path().join("player");
+        std::fs::write(
+            &program,
+            "#!/bin/sh\necho run >> \"$0.log\"\necho 'no audio device' >&2\nexit 1\n",
+        )
+        .unwrap();
+        let rain = cue(&[], Some("rain"), None);
+        let game = f.temp.path().to_owned();
+        let mut errors = 0;
+        for _ in 0..4 {
+            errors += f
+                .sounds
+                .sync(rain.clone(), 1, true, &game, &game, 0.0)
+                .is_err() as usize;
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        let runs = || {
+            std::fs::read_to_string(program.with_extension("log"))
+                .unwrap()
+                .lines()
+                .count()
+        };
+        assert_eq!((errors, runs()), (1, 1));
+        // Pausing and resuming is a deliberate retry.
+        f.sounds.pause();
+        f.sounds.sync(rain, 1, true, &game, &game, 0.0).unwrap();
+        std::thread::sleep(Duration::from_millis(40));
+        assert_eq!(runs(), 2);
+    }
+
+    #[test]
+    fn moving_on_abandons_the_extraction_of_the_previous_step() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut sounds = Sounds {
+            game: temp.path().into(),
+            ..Sounds::default()
+        };
+        let slow =
+            Preparation::spawn(Path::new("sleep"), temp.path(), temp.path(), &["60"]).unwrap();
+        sounds.jobs.insert(("sound", "hit".into()), slow);
+        sounds.step = Some(1);
+        sounds.pending = vec!["hit".into()];
+        assert!(!sounds
+            .sync(cue(&[], None, None), 2, true, temp.path(), temp.path(), 0.0)
+            .unwrap());
+        assert!(!sounds.preparing());
     }
 
     #[test]
